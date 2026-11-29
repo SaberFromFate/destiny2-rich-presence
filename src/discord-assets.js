@@ -117,15 +117,15 @@ export class DiscordAssets {
     if (status === "orbit") return this.#pick(this.mapping.orbit) ?? this.#pick(this.mapping.generic);
     if (status === "offline") return this.#pick(this.mapping.offline) ?? this.#pick(this.mapping.generic);
 
-    // 1) конкретная активность (рейды), 2) локация, 3) тип активности
+    // 1) конкретная активность, 2) тип, 3) локация, 4) общий арт
     const byActivity = hash ? this.#pick(this.mapping.activities[String(hash)]) : null;
     if (byActivity) return byActivity;
 
-    const byDestination = destinationHash ? this.#pick(this.mapping.destinations[String(destinationHash)]) : null;
-    if (byDestination) return byDestination;
-
     const byType = typeHash ? this.#pick(this.mapping.types[String(typeHash)]) : null;
     if (byType) return byType;
+
+    const byDestination = destinationHash ? this.#pick(this.mapping.destinations[String(destinationHash)]) : null;
+    if (byDestination) return byDestination;
 
     return this.#pick(this.mapping.generic);
   }

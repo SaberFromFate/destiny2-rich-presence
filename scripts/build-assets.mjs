@@ -217,6 +217,16 @@ for (const row of locationPlan.values()) {
   for (const destinationHash of row.destinations) mapping.destinations[String(destinationHash)] = row.key;
 }
 
+// Сюжет, Lost Sector и патруль — «локационные» типы: им нужен арт планеты,
+// а не случайный кадр типа. Остальные типы арт локации не перебивает.
+const LOCATION_FIRST = new Set(["Story", "Lost Sector", "Explore", "Patrol"]);
+for (const [hash, value] of Object.entries(world.activities)) {
+  const typeName = typeNames.get(String(value[1])) ?? "";
+  if (!LOCATION_FIRST.has(typeName)) continue;
+  const key = mapping.destinations[String(value[4])];
+  if (key) mapping.activities[String(hash)] = key;
+}
+
 fs.writeFileSync(MAP_FILE, JSON.stringify(mapping, null, 2) + "\n", "utf8");
 
 const readme = [
