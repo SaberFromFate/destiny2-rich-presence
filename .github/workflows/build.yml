@@ -45,11 +45,11 @@ jobs:
           path: dist/*.exe
 
       - name: Publish release
-        if: github.ref == 'refs/heads/main'
+        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.0.0
-          name: Destiny 2 Rich Presence 2.0.0
+          tag_name: ${{ github.ref_name }}
+          name: Destiny 2 Rich Presence ${{ github.ref_name }}
           body: |
             Десктопное приложение с живым статусом Destiny 2 в Discord.
 
