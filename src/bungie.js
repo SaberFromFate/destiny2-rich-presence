@@ -155,9 +155,12 @@ export class BungieClient {
     };
   }
 
-  /** Профиль + персонажи + активности + снаряжение одним запросом. */
+  /**
+   * Профиль одним запросом: персонажи, активности, снаряжение,
+   * прогресс рейдов (этап) и боевая группа (transitory).
+   */
   getProfile(membershipType, membershipId) {
-    const components = "200,204,205,305";
+    const components = "200,202,204,205,305,1000";
     return this.request(
       `/Destiny2/${membershipType}/Profile/${membershipId}/?components=${components}`,
     );

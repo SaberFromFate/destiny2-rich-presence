@@ -8,6 +8,10 @@ import { SUBCLASSES } from "./subclasses.js";
 export const ORBIT_ACTIVITY = 82913930;
 const SUBCLASS_BUCKET = 3284755031;
 const EMBLEM_BUCKET = 4274335291;
+const RAID_TYPE = 2043403989;
+const DUNGEON_TYPE = 608898761;
+/** Флаг DestinyPartyMemberStates: участник состоит в боевой группе. */
+const FIRETEAM_MEMBER = 1;
 
 export const CLASS_NAMES = { 0: "Титан", 1: "Охотник", 2: "Колдун" };
 
@@ -36,6 +40,9 @@ export async function getSnapshot({ bungie, defs, membership }) {
   const characters = profile.characters.data;
   const activities = profile.characterActivities?.data ?? {};
   const equipment = profile.characterEquipment?.data ?? {};
+  const progressions = profile.characterProgressions?.data ?? {};
+  const transitory = profile.profileTransitoryData?.data ?? null;
+  const fireteam = fireteamSize(transitory);
 
   const choice = pickCharacter(characters, activities);
   if (!choice) throw new Error("В профиле нет персонажей Destiny 2.");
@@ -65,14 +72,16 @@ export async function getSnapshot({ bungie, defs, membership }) {
     },
     subclass,
     activity: null,
+    stage: null,
+    fireteam,
     fetchedAt: Date.now(),
   };
 
   const activityHash = activityData.currentActivityHash ?? 0;
   if (!activityHash) {
-    // Экран выбора персонажа тоже отдаёт 0 — если профиль трогали только что, считаем «в игре».
-    const lastSeen = Math.max(parseDate(profile.profile?.data?.dateLastPlayed), snapshot.guardian.lastPlayed);
-    snapshot.status = Date.now() - lastSeen < 10 * 60_000 ? "orbit" : "offline";
+    // Игра закрыта или открыт экран выбора персонажа: Bungie отдаёт 0.
+    // Присутствие в этом состоянии не показываем совсем.
+    snapshot.status = "offline";
     return snapshot;
   }
 
@@ -87,6 +96,17 @@ export async function getSnapshot({ bungie, defs, membership }) {
   const typeDef = def?.activityTypeHash ? await defs.activityType(def.activityTypeHash) : null;
   const startedAt = parseDate(activityData.dateActivityStarted);
 
+  // Этап рейда/подземелья: Bungie отдаёт прогресс фаз только для рейдов,
+  // у подземелий живого компонента нет — там останется только тип.
+  if (def?.activityTypeHash === RAID_TYPE || def?.activityTypeHash === DUNGEON_TYPE) {
+    snapshot.stage = await stageOf({
+      milestones: progressions[choice.id]?.milestones,
+      activityHash,
+      activityName: def?.name ?? "",
+      defs,
+    });
+  }
+
   snapshot.status = "activity";
   snapshot.activity = {
     hash: activityHash,
@@ -100,6 +120,48 @@ export async function getSnapshot({ bungie, defs, membership }) {
     startedAt: startedAt || snapshot.fetchedAt,
   };
   return snapshot;
+}
+
+/**
+ * Размер боевой группы из transitory-компонента.
+ * partyMembers содержит и самого игрока, статус — битовые флаги.
+ */
+function fireteamSize(transitory) {
+  const party = Array.isArray(transitory?.partyMembers) ? transitory.partyMembers : [];
+  const members = party.filter((member) => (Number(member?.status) & FIRETEAM_MEMBER) !== 0);
+  if (members.length) return members.length;
+  return Number(transitory?.currentActivity?.numberOfPlayers) || 0;
+}
+
+/**
+ * Номер текущего этапа по прогрессу фаз рейда.
+ * Порядок фаз в манифесте совпадает с порядком энкаунтеров, а complete —
+ * чекпоинт, с которого игра начнёт при повторном входе.
+ */
+async function stageOf({ milestones, activityHash, activityName, defs }) {
+  const baseName = baseActivityName(activityName);
+  for (const milestone of Object.values(milestones ?? {})) {
+    for (const entry of milestone?.activities ?? []) {
+      const phases = entry?.phases ?? [];
+      if (!phases.length) continue;
+
+      let match = Number(entry.activityHash) === Number(activityHash);
+      if (!match && baseName) {
+        // Сложность (Мастер/Эксперт/Стандартный) — отдельный хеш той же активности.
+        const variant = await defs.activity(entry.activityHash);
+        match = Boolean(variant?.name) && baseActivityName(variant.name) === baseName;
+      }
+      if (!match) continue;
+
+      const completed = phases.filter((phase) => phase.complete).length;
+      return { index: Math.min(completed + 1, phases.length), total: phases.length };
+    }
+  }
+  return null;
+}
+
+function baseActivityName(name = "") {
+  return String(name).split(":")[0].trim().toLowerCase();
 }
 
 /** Выбираем персонажа, за которого сейчас играют (или играли последним). */

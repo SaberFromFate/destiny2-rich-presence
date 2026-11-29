@@ -78,12 +78,10 @@ function fillForm(c) {
   $("in-guardian").value = c.bungieName ?? "";
   $("in-interval").value = c.updateIntervalSec ?? 25;
   $("in-language").value = c.language ?? "ru";
-  $("in-offline").checked = c.showWhenOffline !== false;
   $("in-buttons").checked = c.buttons !== false;
   $("in-autostart").checked = c.autoStart !== false;
   $("in-launch-at-login").checked = c.launchAtLogin === true;
   $("in-close-to-tray").checked = c.closeToTray !== false;
-  $("in-offline-details").value = c.offlineDetails ?? "";
   $("in-profile-url").value = c.profileUrl ?? "";
   $("btn-save").disabled = true;
   $("save-state").textContent = "Изменения сохраняются в config.json";
@@ -106,12 +104,10 @@ function collectForm() {
     },
     updateIntervalSec: Number($("in-interval").value) || 25,
     language: $("in-language").value,
-    showWhenOffline: $("in-offline").checked,
     buttons: $("in-buttons").checked,
     autoStart: $("in-autostart").checked,
     launchAtLogin: $("in-launch-at-login").checked,
     closeToTray: $("in-close-to-tray").checked,
-    offlineDetails: $("in-offline-details").value.trim(),
     profileUrl: $("in-profile-url").value.trim(),
   };
 }
@@ -342,8 +338,9 @@ function render() {
     artEl.style.backgroundImage = "";
   }
 
-  $("card-details").textContent = presence?.details ?? (running ? "Ожидание данных…" : "Вне игры");
-  $("card-state").textContent = presence?.state ?? (running ? "—" : "Присутствие не запущено");
+  const gameClosed = running && snapshot?.status === "offline";
+  $("card-details").textContent = presence?.details ?? (gameClosed ? "Вне игры" : running ? "Ожидание данных…" : "Вне игры");
+  $("card-state").textContent = presence?.state ?? (gameClosed ? "Destiny 2 закрыта — статус снят" : running ? "—" : "Присутствие не запущено");
 
   const typeName = snapshot?.activity?.typeName ?? "";
   const chip = $("card-type");

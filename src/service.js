@@ -67,7 +67,7 @@ export class PresenceService extends EventEmitter {
 
   #push(patch = {}) {
     Object.assign(this.state, patch);
-    if (this.state.snapshot) {
+    if (this.state.snapshot && this.state.snapshot.status !== "offline") {
       const { activity } = this.state.snapshot;
       this.state.previewImage = activity?.image || ORBIT_ART;
     } else {
@@ -238,10 +238,12 @@ export class PresenceService extends EventEmitter {
         artKey,
       });
 
+      const wasShowing = Boolean(this.state.presence);
       if (this.connectRpc) {
         if (presence) await this.rpc.setActivity(presence);
         else await this.rpc.clear();
       }
+      if (!presence && wasShowing) this.log("Destiny 2 закрыта — присутствие снято.");
 
       this.#push({
         snapshot,

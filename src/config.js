@@ -48,10 +48,6 @@ export const DEFAULTS = {
   language: "ru",
   // Как часто опрашивать Bungie API (сек). 20–30 — разумный минимум.
   updateIntervalSec: 25,
-  // Показывать ли присутствие, когда игра закрыта
-  showWhenOffline: true,
-  offlineDetails: "Вне игры",
-  offlineState: "Свет ждёт своего стража",
   // Кнопки под присутствием (Bungie.net и Steam)
   buttons: true,
   // Необязательная ссылка на свой профиль для первой кнопки
@@ -107,7 +103,6 @@ export function loadConfig({ tolerateMissing = false } = {}) {
   config.updateIntervalSec = Number(config.updateIntervalSec) || DEFAULTS.updateIntervalSec;
   config.updateIntervalSec = Math.min(300, Math.max(15, config.updateIntervalSec));
   config.membershipType = Number(config.membershipType) || 0;
-  config.showWhenOffline = config.showWhenOffline !== false;
   config.buttons = config.buttons !== false;
   config.showCard = config.showCard !== false;
   config.autoStart = config.autoStart !== false;

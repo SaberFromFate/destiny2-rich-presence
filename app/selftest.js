@@ -19,6 +19,7 @@
     check("настройки Discord убраны", !$("in-client-id") && !$("btn-test-discord"));
     check("пункт автозапуска есть", Boolean($("in-launch-at-login")));
     check("пункт трея есть", Boolean($("in-close-to-tray")));
+    check("статус «вне игры» убран", !$("in-offline"));
 
     // переключение вкладок
     document.querySelector('[data-tab="settings"]').click();
@@ -40,6 +41,7 @@
     const state = await window.api.getState();
     check("состояние running", state?.running === true, state?.phase);
     check("снимок профиля есть", Boolean(state?.snapshot), state?.snapshot?.status);
+    check("боевая группа посчитана", Number.isFinite(state?.snapshot?.fireteam), String(state?.snapshot?.fireteam));
     check("присутствие собрано", Boolean(state?.presence?.details), state?.presence?.details);
     check("карточка обновилась", $("card-details").textContent !== "Вне игры" && $("card-details").textContent !== "Ожидание данных…", $("card-details").textContent);
     check("страж в карточке", $("st-guardian").textContent !== "—", $("st-guardian").textContent);

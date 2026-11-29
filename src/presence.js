@@ -2,8 +2,8 @@
  * Сборка объекта Rich Presence.
  * Здесь вся «типографика» карточки: две строки текста, картинки, таймер, кнопки.
  *
- * Формат полей — как у @xhayper/discord-rpc (largeImageKey и т.д.),
- * в SET_ACTIVITY он преобразуется в assets.large_image и company.
+ * Поля ассетов — сразу в нативном формате Discord (assets.large_image),
+ * rpc.js отправляет их в SET_ACTIVITY без промежуточной нормализации.
  */
 import { truncate } from "./util.js";
 
@@ -25,19 +25,18 @@ export { ORBIT_ART };
  */
 export function buildPresence(snapshot, config, runtime = {}) {
   const { sessionStart, artKey } = runtime;
-  if (!snapshot || snapshot.status === "offline" || !snapshot.guardian) {
-    if (!config.showWhenOffline) return null;
-    return offlinePresence(config, snapshot?.guardian, artKey);
-  }
+  // Игрок вышел из Destiny 2 — присутствие снимается полностью, а не «Вне игры».
+  if (!snapshot || snapshot.status === "offline" || !snapshot.guardian) return null;
 
-  const { guardian, subclass, activity } = snapshot;
+  const { guardian, subclass, activity, fireteam, stage } = snapshot;
   const light = guardian.light ? `Свет ${guardian.light}` : "";
-  const subclassLine = [subclass?.name, light].filter(Boolean).join(" · ");
+  const group = fireteam > 0 ? `Группа ${fireteam}` : "";
+  const stateLine = [subclass?.name, light, group].filter(Boolean).join(" · ");
 
   if (snapshot.status === "orbit") {
     return {
       details: truncate("На орбите", 128),
-      state: truncate(subclassLine || guardian.className, 128),
+      state: truncate(stateLine || guardian.className, 128),
       assets: assets({
         large: artKey || config.orbitImage || ORBIT_ART,
         largeText: `${guardian.className} · Destiny 2`,
@@ -52,9 +51,11 @@ export function buildPresence(snapshot, config, runtime = {}) {
   }
 
   const startedAt = normalizeTimestamp(activity?.startedAt, sessionStart);
+  const activityName = activity?.name || "В игре";
+  const details = stage ? `${activityName} · Этап ${stage.index}/${stage.total}` : activityName;
   return {
-    details: truncate(activity?.name || "В игре", 128),
-    state: truncate(subclassLine || guardian.className, 128),
+    details: truncate(details, 128),
+    state: truncate(stateLine || guardian.className, 128),
     startTimestamp: startedAt,
     assets: assets({
       large: artKey || activity?.image || config.orbitImage || ORBIT_ART,
@@ -65,19 +66,6 @@ export function buildPresence(snapshot, config, runtime = {}) {
     detailsUrl: config.profileUrl || undefined,
     buttons: buttons(config),
     instance: true,
-  };
-}
-
-function offlinePresence(config, guardian, artKey) {
-  const art = artKey || config.offlineImage || ORBIT_ART;
-  return {
-    details: truncate(config.offlineDetails || "Вне игры", 128),
-    state: truncate(config.offlineState || "Destiny 2", 128),
-    assets: assets({
-      large: art,
-      largeText: "Destiny 2",
-    }),
-    detailsUrl: config.profileUrl || undefined,
   };
 }
 
