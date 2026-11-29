@@ -27,7 +27,7 @@ export class PresenceService extends EventEmitter {
       auth: this.auth,
     });
     this.defs = new Definitions(this.bungie, { log: (message) => this.log(message) });
-    this.discordAssets = new DiscordAssets(config.discordClientId, { codec });
+    this.discordAssets = new DiscordAssets(config.discordClientId);
     this.rpc = new Rpc({ clientId: config.discordClientId, log: (m) => this.log(m) });
     this.sessionStart = Date.now();
     this.timer = null;

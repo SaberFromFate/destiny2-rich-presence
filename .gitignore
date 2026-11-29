@@ -3,5 +3,6 @@ config.json
 src/bundled-defaults.json
 data/
 dist/
+assets/discord-upload/
 *.log
 *.png.tmp

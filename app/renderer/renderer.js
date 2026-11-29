@@ -163,9 +163,7 @@ async function loadAssetsStatus() {
     } else {
       badge.textContent = `пак: ${status.total}`;
       badge.className = "badge";
-      $("assets-status").textContent = status.hasToken
-        ? "Проверяю список ассетов…"
-        : "Ключи отправляются в Discord; загрузите пак в Art Assets один раз.";
+      $("assets-status").textContent = "Не удалось получить список ассетов Discord.";
     }
   } catch {
     $("assets-status").textContent = "Не удалось проверить ассеты.";

@@ -25,7 +25,13 @@ let assetProbe = null;
 
 /** Папка с картинками для Discord: в сборке вынесена рядом с resources. */
 function packDir() {
-  return app.isPackaged ? path.join(process.resourcesPath, "assets-discord") : path.join(ROOT, "assets", "discord");
+  if (!app.isPackaged) {
+    // Готовые к загрузке квадраты важнее исходников.
+    const upload = path.join(ROOT, "assets", "discord-upload");
+    if (fs.existsSync(upload)) return upload;
+    return path.join(ROOT, "assets", "discord");
+  }
+  return path.join(process.resourcesPath, "assets-discord");
 }
 
 const codec = {
@@ -316,14 +322,13 @@ function registerIpc() {
   ipcMain.handle("assets:status", async () => {
     const cfg = readConfig();
     if (!assetProbe || assetProbe.clientId !== cfg.discordClientId) {
-      assetProbe = new DiscordAssets(cfg.discordClientId, { codec });
+      assetProbe = new DiscordAssets(cfg.discordClientId);
     }
     await assetProbe.refresh({ force: true });
     return {
       loaded: assetProbe.loaded,
       total: assetProbe.total,
       known: assetProbe.known,
-      hasToken: assetProbe.hasToken,
       dir: packDir(),
       clientId: cfg.discordClientId,
     };

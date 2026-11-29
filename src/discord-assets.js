@@ -1,21 +1,14 @@
 /**
  * Арт для карточки Discord.
  *
- * Discord не рисует внешние URL в Rich Presence, поэтому картинки загружаются
- * в приложение как Art Assets, а мы шлём ключ.
- *
- * Публичный список ассетов Discord отдаёт пустым даже когда они есть,
- * поэтому по умолчанию ключ отправляется «оптимистично» (если картинки нет —
- * Discord просто ничего не покажет). Если в настройках есть токен бота,
- * список читается авторизованно и используется для точного статуса.
+ * Discord не рисует внешние URL в Rich Presence (для этого нужен токен бота,
+ * которого у клиента нет), поэтому арт загружается в приложение как Art Assets,
+ * а мы шлём ключ. Список загруженного читается публичным эндпоинтом — без токена.
  */
 import fs from "node:fs";
-import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DATA_DIR } from "./config.js";
 
 const MAP_PATH = fileURLToPath(new URL("./discord-assets.json", import.meta.url));
-const TOKEN_FILE = path.join(DATA_DIR, "discord-bot-token");
 const CACHE_TTL_MS = 10 * 60_000;
 
 function readMapping() {
@@ -34,25 +27,13 @@ function readMapping() {
   }
 }
 
-function readToken(codec) {
-  try {
-    const raw = fs.readFileSync(TOKEN_FILE, "utf8").trim();
-    const text = codec ? codec.decode(raw) : raw;
-    return text.trim();
-  } catch {
-    return "";
-  }
-}
-
 export class DiscordAssets {
-  constructor(clientId, { codec } = {}) {
+  constructor(clientId) {
     this.clientId = clientId;
-    this.codec = codec;
     this.mapping = readMapping();
     this.available = null;
     this.fetchedAt = 0;
     this.pending = null;
-    this.token = readToken(codec);
     this.packKeys = new Set();
     if (this.mapping) {
       for (const key of Object.values(this.mapping.activities)) this.packKeys.add(key);
@@ -62,10 +43,6 @@ export class DiscordAssets {
         if (key) this.packKeys.add(key);
       }
     }
-  }
-
-  get hasToken() {
-    return Boolean(this.token);
   }
 
   get total() {
@@ -79,30 +56,27 @@ export class DiscordAssets {
     return count;
   }
 
-  /** Точный статус есть только при токене: публичный список врёт. */
+  /** Список уже получен — статус можно показывать точно. */
   get known() {
-    return Boolean(this.token) && Boolean(this.available);
+    return Boolean(this.available);
   }
 
   async refresh({ force = false } = {}) {
-    if (!this.clientId || !this.token) return this.available;
+    if (!this.clientId) return this.available;
     if (!force && this.available && Date.now() - this.fetchedAt < CACHE_TTL_MS) return this.available;
     if (this.pending) return this.pending;
 
     this.pending = (async () => {
       try {
-        const response = await fetch(`https://discord.com/api/v10/applications/${this.clientId}/assets`, {
-          headers: {
-            Authorization: `Bot ${this.token}`,
-            "User-Agent": "Destiny2RichPresence/2.0 (+https://github.com/SaberFromFate/destiny2-rich-presence)",
-          },
+        const response = await fetch(`https://discord.com/api/v10/oauth2/applications/${this.clientId}/assets`, {
+          headers: { "User-Agent": "Destiny2RichPresence/2.0 (+https://github.com/SaberFromFate/destiny2-rich-presence)" },
           signal: AbortSignal.timeout(15000),
         });
         if (!response.ok) return this.available;
         const list = await response.json();
         this.available = new Set(
           (Array.isArray(list) ? list : [])
-            .map((item) => String(item?.key ?? item?.name ?? "").toLowerCase())
+            .map((item) => String(item?.name ?? item?.key ?? "").toLowerCase())
             .filter(Boolean),
         );
         this.fetchedAt = Date.now();

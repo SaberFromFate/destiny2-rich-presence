@@ -41,7 +41,7 @@ export function buildPresence(snapshot, config, runtime = {}) {
       assets: assets({
         large: artKey || config.orbitImage || ORBIT_ART,
         largeText: `${guardian.className} · Destiny 2`,
-        // Иконку подкласса шлём только ссылкой: загруженного ассета для неё нет.
+        // Иконка подкласса есть только ссылкой — при ключевом арте не шлём.
         small: artKey ? undefined : subclass?.icon,
         smallText: subclass?.name,
       }),
