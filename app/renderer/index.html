@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; script-src 'self'"
+    />
+    <title>Destiny 2 · Rich Presence</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="titlebar">
+        <div class="brand">
+          <span class="brand-mark">◈</span>
+          <span class="brand-name">DESTINY 2</span>
+          <span class="brand-sub">RICH PRESENCE</span>
+        </div>
+        <div class="titlebar-right">
+          <span class="pill" id="conn-pill"><i class="dot"></i><span>не запущено</span></span>
+        </div>
+      </header>
+
+      <div class="shell">
+        <nav class="rail">
+          <button class="nav-item active" data-tab="overview">
+            <span class="nav-glyph">◇</span><span>Обзор</span>
+          </button>
+          <button class="nav-item" data-tab="settings">
+            <span class="nav-glyph">⌘</span><span>Настройки</span>
+          </button>
+          <button class="nav-item" data-tab="log">
+            <span class="nav-glyph">≡</span><span>Журнал</span>
+          </button>
+
+          <div class="rail-spacer"></div>
+
+          <button id="toggle-btn" class="primary wide">Запустить</button>
+
+          <div class="rail-meta">
+            <div class="rail-line"><i class="dot" id="dot-discord"></i><span>Discord</span></div>
+            <div class="rail-line"><i class="dot" id="dot-auth"></i><span id="auth-label">Bungie</span></div>
+          </div>
+        </nav>
+
+        <main class="content">
+          <!-- ОБЗОР -->
+          <section class="tab active" id="tab-overview">
+            <div class="overview-grid">
+              <div class="presence-card no-art" id="presence-card">
+                <div class="card-art" id="card-art"></div>
+                <div class="card-body">
+                  <div class="card-kicker">Играет в Destiny 2</div>
+                  <div class="card-details" id="card-details">Вне игры</div>
+                  <div class="card-state" id="card-state">Присутствие не запущено</div>
+                  <div class="card-foot">
+                    <span id="card-timer" class="timer">—</span>
+                    <span id="card-type" class="chip hidden"></span>
+                  </div>
+                  <div class="card-buttons" id="card-buttons"></div>
+                </div>
+              </div>
+
+              <div class="side">
+                <div class="stat-card">
+                  <div class="stat-row"><span>Страж</span><b id="st-guardian">—</b></div>
+                  <div class="stat-row"><span>Подкласс</span><b id="st-subclass">—</b></div>
+                  <div class="stat-row"><span>Свет</span><b id="st-light">—</b></div>
+                  <div class="stat-row"><span>Активность</span><b id="st-activity">—</b></div>
+                </div>
+                <div class="stat-card dim">
+                  <div class="stat-row"><span>Запросов к API</span><b id="st-calls">0</b></div>
+                  <div class="stat-row"><span>Обновление</span><b id="st-next">—</b></div>
+                  <div class="stat-row"><span>Discord</span><b id="st-discord">—</b></div>
+                </div>
+                <div class="hint-box" id="hint-box">
+                  Заполните настройки — API-ключ Bungie и вход в аккаунт.
+                </div>
+              </div>
+            </div>
+
+            <div class="strip" id="log-strip"></div>
+          </section>
+
+          <!-- НАСТРОЙКИ -->
+          <section class="tab" id="tab-settings">
+            <div class="settings-scroll">
+              <div class="settings">
+              <div class="panel">
+                <div class="panel-head">
+                  <h2>Discord</h2>
+                  <span class="panel-sub">приложение, от имени которого показывается статус</span>
+                </div>
+                <label class="field">
+                  <span>Application ID</span>
+                  <input id="in-client-id" inputmode="numeric" placeholder="1576355386972180692" />
+                  <small>Уже вписан. Меняйте, только если используете своё приложение.</small>
+                </label>
+                <div class="row">
+                  <button class="ghost" id="btn-test-discord">Проверить связь</button>
+                  <span class="muted" id="discord-test-result"></span>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="panel-head">
+                  <h2>Bungie</h2>
+                  <span class="panel-sub">ключ API нужен всегда, вход — по желанию</span>
+                </div>
+
+                <label class="field">
+                  <span>API Key</span>
+                  <input id="in-api-key" placeholder="32 символа из bungie.net → Applications" />
+                  <small>
+                    bungie.net → Applications → Create New App. Ключ, client_id и secret
+                    должны быть из одного приложения.
+                    <a href="#" data-open="https://www.bungie.net/en/Application">Открыть портал</a>
+                  </small>
+                </label>
+
+                <div class="auth-box">
+                  <div class="auth-head">
+                    <div>
+                      <div class="auth-title">Вход через Bungie</div>
+                      <div class="auth-sub" id="auth-sub">OAuth-токен обновляется автоматически</div>
+                    </div>
+                    <span class="badge" id="auth-badge">не подключено</span>
+                  </div>
+
+                  <div id="auth-fields" class="auth-fields">
+                    <label class="field compact">
+                      <span>OAuth client_id</span>
+                      <input id="in-oauth-id" placeholder="из приложения Bungie" />
+                    </label>
+                    <label class="field compact">
+                      <span>OAuth client_secret</span>
+                      <input id="in-oauth-secret" type="password" placeholder="секрет приложения" />
+                    </label>
+                    <label class="field compact">
+                      <span>Redirect URL</span>
+                      <input id="in-oauth-redirect" placeholder="https://127.0.0.1:7778/callback" />
+                      <small>
+                        Должен совпадать с порталом символ в символ.
+                        <a href="#" id="copy-redirect">Скопировать</a>
+                      </small>
+                    </label>
+                  </div>
+
+                  <div class="row">
+                    <button class="primary" id="btn-login">Войти через Bungie</button>
+                    <button class="ghost" id="btn-logout" hidden>Выйти</button>
+                    <button class="link" id="btn-manual-code">ввести код вручную</button>
+                  </div>
+
+                  <div class="manual-code hidden" id="manual-code">
+                    <p class="muted">
+                      Если браузер не смог вернуться на локальный адрес: после входа скопируйте
+                      параметр <code>code</code> из адресной строки и вставьте сюда.
+                    </p>
+                    <div class="row">
+                      <input id="in-manual-code" placeholder="код из redirect-ссылки" />
+                      <button class="ghost" id="btn-submit-code">Отправить</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="divider"><span>или без входа</span></div>
+
+                <label class="field">
+                  <span>Имя стража</span>
+                  <input id="in-guardian" placeholder="Guardian#1234" />
+                  <small>Публичный профиль на bungie.net: Settings → Privacy → Public.</small>
+                </label>
+              </div>
+
+              <div class="panel">
+                <div class="panel-head">
+                  <h2>Поведение</h2>
+                  <span class="panel-sub">как часто обновлять и что показывать</span>
+                </div>
+
+                <div class="grid-2">
+                  <label class="field compact">
+                    <span>Интервал обновления, сек</span>
+                    <input id="in-interval" type="number" min="15" max="300" step="5" />
+                  </label>
+                  <label class="field compact">
+                    <span>Язык манифеста</span>
+                    <select id="in-language">
+                      <option value="ru">Русский</option>
+                      <option value="en">English</option>
+                      <option value="de">Deutsch</option>
+                      <option value="fr">Français</option>
+                      <option value="es">Español</option>
+                      <option value="it">Italiano</option>
+                      <option value="pl">Polski</option>
+                      <option value="pt-br">Português (BR)</option>
+                      <option value="ja">日本語</option>
+                      <option value="ko">한국어</option>
+                      <option value="zh-chs">中文 (简体)</option>
+                      <option value="zh-cht">中文 (繁體)</option>
+                    </select>
+                  </label>
+                </div>
+
+                <label class="toggle">
+                  <input type="checkbox" id="in-offline" />
+                  <span class="track"></span>
+                  <span>Показывать статус, когда игра закрыта</span>
+                </label>
+                <label class="toggle">
+                  <input type="checkbox" id="in-buttons" />
+                  <span class="track"></span>
+                  <span>Кнопки Bungie.net и Steam</span>
+                </label>
+                <label class="toggle">
+                  <input type="checkbox" id="in-autostart" />
+                  <span class="track"></span>
+                  <span>Запускать присутствие вместе с приложением</span>
+                </label>
+
+                <div class="grid-2">
+                  <label class="field compact">
+                    <span>Текст вне игры</span>
+                    <input id="in-offline-details" placeholder="Вне игры" />
+                  </label>
+                  <label class="field compact">
+                    <span>Ссылка на профиль</span>
+                    <input id="in-profile-url" placeholder="https://www.bungie.net/..." />
+                  </label>
+                </div>
+              </div>
+
+              </div>
+            </div>
+
+            <div class="save-bar">
+              <span class="muted" id="save-state">Изменения сохраняются в config.json</span>
+              <div class="row">
+                <button class="ghost" id="btn-open-data">Папка данных</button>
+                <button class="primary" id="btn-save" disabled>Сохранить</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- ЖУРНАЛ -->
+          <section class="tab" id="tab-log">
+            <div class="log-panel">
+              <div class="panel-head tight">
+                <h2>Журнал</h2>
+                <button class="link" id="btn-clear-log">очистить</button>
+              </div>
+              <div class="log-full" id="log-full"></div>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <div class="toast hidden" id="toast"></div>
+    <script src="renderer.js"></script>
+  </body>
+</html>

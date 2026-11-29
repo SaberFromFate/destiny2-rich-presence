@@ -1,0 +1,50 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build installer
+        run: npx electron-builder --win nsis --publish never
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Destiny2-RichPresence-setup
+          path: dist/*.exe
+
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.0.0
+          name: Destiny 2 Rich Presence 2.0.0
+          body: |
+            Десктопное приложение с живым статусом Destiny 2 в Discord.
+
+            - вход через Bungie (OAuth) с автообновлением токена
+            - арт активности, подкласс, Свет и честный таймер
+            - резервный режим по имени стража
+
+            Установщик ниже. Windows 10/11, x64.
+          files: dist/*.exe
+          fail_on_unmatched_files: true

@@ -1,0 +1,297 @@
+/**
+ * Ядро присутствия, не зависящее от интерфейса.
+ * Используется и консолью (src/index.js), и окном Electron (app/main.js).
+ */
+import { EventEmitter } from "node:events";
+import { BungieAuth } from "./auth.js";
+import { BungieClient, BungieError } from "./bungie.js";
+import { Definitions } from "./defs.js";
+import { getSnapshot } from "./destiny.js";
+import { buildPresence } from "./presence.js";
+import { Rpc } from "./rpc.js";
+
+export class PresenceService extends EventEmitter {
+  /**
+   * @param {object} config
+   * @param {{ codec?: { encode: Function, decode: Function } }} options
+   */
+  constructor(config, { codec, connectRpc = true } = {}) {
+    super();
+    this.config = config;
+    this.connectRpc = connectRpc;
+    this.auth = new BungieAuth({ ...config.oauth, codec }).load();
+    this.bungie = new BungieClient({
+      apiKey: config.bungieApiKey,
+      language: config.language,
+      auth: this.auth,
+    });
+    this.defs = new Definitions(this.bungie, { log: (message) => this.log(message) });
+    this.rpc = new Rpc({ clientId: config.discordClientId, log: (m) => this.log(m) });
+    this.sessionStart = Date.now();
+    this.timer = null;
+    this.stopping = false;
+    this.state = {
+      phase: "idle",
+      running: false,
+      rpcReady: false,
+      membership: null,
+      snapshot: null,
+      presence: null,
+      error: null,
+      apiCalls: 0,
+      nextUpdateAt: 0,
+      lastUpdateAt: 0,
+      sessionStart: this.sessionStart,
+      auth: this.authSummary(),
+    };
+  }
+
+  log(message) {
+    this.emit("log", String(message));
+  }
+
+  authSummary() {
+    return {
+      configured: this.auth.configured,
+      linked: this.auth.isLinked,
+      expiresAt: this.auth.expiresAt,
+    };
+  }
+
+  getState() {
+    return this.state;
+  }
+
+  #push(patch = {}) {
+    Object.assign(this.state, patch);
+    this.state.auth = this.authSummary();
+    this.state.rpcReady = Boolean(this.rpc.ready);
+    this.emit("state", this.state);
+  }
+
+  async start() {
+    if (this.state.running) return;
+    this.stopping = false;
+    this.#push({ phase: "starting", running: true, error: null });
+    this.log("Запуск присутствия…");
+
+    try {
+      try {
+        await this.defs.init();
+        this.log(`Манифест ${this.defs.data.version ?? "—"} · язык ${this.config.language}`);
+      } catch (error) {
+        this.log(`Манифест не загрузился: ${error.message}`);
+      }
+
+      await this.#resolveMembership();
+
+      if (this.connectRpc) {
+        try {
+          await this.rpc.connect();
+        } catch (error) {
+          this.log(error.message);
+        }
+      }
+
+      this.#push({ phase: "running" });
+      await this.tick();
+    } catch (error) {
+      // Неудачный старт не должен оставлять интерфейс в состоянии «работает».
+      this.stopping = true;
+      this.#push({ phase: "idle", running: false, error: error.message, nextUpdateAt: 0 });
+      if (this.connectRpc) {
+        await this.rpc.clear();
+        await this.rpc.destroy();
+      }
+      throw error;
+    }
+  }
+
+  async stop() {
+    this.stopping = true;
+    clearTimeout(this.timer);
+    if (this.connectRpc) {
+      await this.rpc.clear();
+      await this.rpc.destroy();
+    }
+    this.defs.flush();
+    this.#push({
+      phase: "idle",
+      running: false,
+      rpcReady: false,
+      nextUpdateAt: 0,
+      presence: null,
+      snapshot: null,
+      error: null,
+    });
+    this.log("Присутствие снято.");
+  }
+
+  async #resolveMembership() {
+    const cached = this.state.membership;
+    if (cached?.membershipId && cached?.membershipType) return cached;
+
+    // Токен могли обновить извне (консоль, повторный вход) — перечитываем файл.
+    if (!this.auth.isLinked) this.auth.load();
+
+    let authError = null;
+    if (this.auth.isLinked) {
+      try {
+        const memberships = await this.bungie.getMembershipsForCurrentUser();
+        const card = pickDestinyMembership(memberships);
+        if (card) {
+          this.state.membership = {
+            membershipType: card.crossSaveOverride || card.membershipType,
+            membershipId: card.membershipId,
+            displayName:
+              card.bungieGlobalDisplayName ||
+              card.displayName ||
+              memberships?.bungieNetUser?.displayName ||
+              "Страж",
+            isPublic: true,
+            viaAuth: true,
+          };
+          this.log(`Вход через Bungie: ${this.state.membership.displayName}`);
+          return this.state.membership;
+        }
+      } catch (error) {
+        authError = error;
+        this.log(`Не удалось получить профиль по токену: ${error.message}`);
+      }
+    }
+
+    if (this.config.bungieName) {
+      this.state.membership = await this.bungie.resolveMembership(this.config.bungieName);
+      this.log(`Страж: ${this.state.membership.displayName}`);
+      return this.state.membership;
+    }
+
+    if (this.config.membershipType && this.config.membershipId) {
+      this.state.membership = {
+        membershipType: Number(this.config.membershipType),
+        membershipId: String(this.config.membershipId),
+        displayName: this.config.bungieName || "Страж",
+        isPublic: true,
+      };
+      return this.state.membership;
+    }
+
+    // Токен есть, но профиль не отдался — показываем настоящую причину,
+    // иначе «не указан страж» вводит в заблуждение при неверном ключе.
+    if (authError) throw authError;
+
+    throw new BungieError("Не указан страж.", {
+      hint: "Войдите через Bungie или укажите имя вида Guardian#1234.",
+    });
+  }
+
+  async tick() {
+    if (this.stopping || !this.state.running) return;
+
+    if (this.connectRpc && !this.rpc.ready && !this.rpc.closing) {
+      try {
+        await this.rpc.connect();
+      } catch {
+        /* Discord ещё не запущен — попробуем позже */
+      }
+    }
+
+    try {
+      if (!this.state.membership) await this.#resolveMembership();
+      const snapshot = await getSnapshot({
+        bungie: this.bungie,
+        defs: this.defs,
+        membership: this.state.membership,
+      });
+      const presence = buildPresence(snapshot, this.config, { sessionStart: this.sessionStart });
+
+      if (this.connectRpc) {
+        if (presence) await this.rpc.setActivity(presence);
+        else await this.rpc.clear();
+      }
+
+      this.#push({
+        snapshot,
+        presence,
+        error: null,
+        apiCalls: this.bungie.calls,
+        lastUpdateAt: Date.now(),
+        phase: "running",
+      });
+    } catch (error) {
+      const message = error instanceof BungieError ? error.message : String(error?.message ?? error);
+      this.log(message);
+      this.#push({ error: message, apiCalls: this.bungie.calls });
+    }
+
+    if (this.stopping || !this.state.running) return;
+
+    const delay = (this.state.error ? Math.min(15, this.config.updateIntervalSec) : this.config.updateIntervalSec) * 1000;
+    this.#push({ nextUpdateAt: Date.now() + delay });
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.tick().catch(() => {}), delay);
+  }
+
+  /** Вход через Bungie: поднимает локальный HTTPS-callback и открывает браузер. */
+  async login({ openBrowser }) {
+    const tokens = await this.auth.loginInteractive({
+      openBrowser,
+      onStatus: (text) => this.log(text),
+    });
+    await this.#afterLogin();
+    return tokens;
+  }
+
+  async loginWithCode(code) {
+    await this.auth.loginWithCode(code);
+    await this.#afterLogin();
+  }
+
+  /** После входа сразу подхватываем профиль и запускаем присутствие. */
+  async #afterLogin() {
+    this.log("Токен сохранён, обновляю профиль…");
+    this.state.membership = null;
+    this.#push({});
+    await this.defs.init();
+    await this.#resolveMembership();
+    if (!this.state.running) await this.start();
+    else await this.tick();
+  }
+
+  async logout() {
+    // Без токена и без имени опрашивать некого — снимаем присутствие.
+    if (this.state.running) await this.stop();
+    await this.auth.logout();
+    this.state.membership = null;
+    this.#push({});
+    this.log("Токен Bungie удалён.");
+  }
+
+  /** Проверка соединения с Discord без запуска цикла. */
+  async testDiscord() {
+    try {
+      await this.rpc.connect();
+      return { ok: true };
+    } catch (error) {
+      // Discord иногда не успевает поднять IPC сразу после старта — одна повторная попытка.
+      try {
+        await new Promise((r) => setTimeout(r, 800));
+        await this.rpc.connect();
+        return { ok: true };
+      } catch {
+        return { ok: false, error: error.message };
+      }
+    }
+  }
+}
+
+function pickDestinyMembership(memberships) {
+  const list = Array.isArray(memberships?.destinyMemberships) ? memberships.destinyMemberships : [];
+  if (!list.length) return null;
+  // Основной аккаунт cross-save — тот, у которого тип совпадает с crossSaveOverride.
+  return (
+    list.find((m) => m.crossSaveOverride && m.crossSaveOverride === m.membershipType) ??
+    list.find((m) => m.crossSaveOverride) ??
+    list[0]
+  );
+}

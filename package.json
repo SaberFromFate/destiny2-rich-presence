@@ -1,0 +1,75 @@
+{
+  "name": "destiny2-rich-presence",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "main": "app/bootstrap.cjs",
+  "description": "Destiny 2 Rich Presence — десктопное приложение с окном и входом через Bungie",
+  "author": "SaberFromFate",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "electron .",
+    "app": "electron .",
+    "cli": "node src/index.js",
+    "demo": "node src/index.js --demo",
+    "setup": "node src/setup.js",
+    "selftest": "electron . --selftest",
+    "test:service": "node scripts/test-service.mjs",
+    "test:oauth": "node scripts/test-oauth.mjs",
+    "check": "node --check app/main.js && node --check src/index.js && node --check src/service.js && node --check src/auth.js",
+    "build": "electron-builder --win nsis",
+    "build:dir": "electron-builder --win --dir"
+  },
+  "dependencies": {
+    "@xhayper/discord-rpc": "^1.5.1",
+    "selfsigned": "^5.5.0"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.saberfromfate.destiny2rp",
+    "productName": "Destiny 2 Rich Presence",
+    "copyright": "Destiny 2 © Bungie, Inc. Неофициальный клиент.",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "app/**/*",
+      "src/**/*",
+      "package.json",
+      "!**/*.map",
+      "!**/*.md"
+    ],
+    "asar": true,
+    "electronDist": "node_modules/electron/dist",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "Destiny2-RichPresence-${version}-setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Destiny 2 Rich Presence",
+      "uninstallDisplayName": "Destiny 2 Rich Presence ${version}",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

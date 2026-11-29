@@ -1,0 +1,61 @@
+/*
+ * Самодиагностика интерфейса: выполняется внутри окна (executeJavaScript).
+ * Возвращает список проверок — их печатает main-процесс.
+ */
+(async () => {
+  const results = [];
+  const check = (name, ok, detail = "") => results.push({ name, ok: Boolean(ok), detail });
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const $ = (id) => document.getElementById(id);
+
+  try {
+    await wait(600);
+
+    const config = await window.api.getConfig();
+    check("конфиг читается", Boolean(config?.config?.discordClientId), config?.config?.discordClientId);
+    check("ключ Bungie на месте", Boolean(config?.config?.bungieApiKey));
+
+    check("поле Application ID заполнено", $("in-client-id").value.length >= 17, $("in-client-id").value);
+    check("вкладок три", document.querySelectorAll(".nav-item").length === 3);
+
+    // переключение вкладок
+    document.querySelector('[data-tab="settings"]').click();
+    await wait(120);
+    check("вкладка настроек открывается", $("tab-settings").classList.contains("active"));
+    document.querySelector('[data-tab="overview"]').click();
+    await wait(120);
+    check("возврат на обзор", $("tab-overview").classList.contains("active"));
+
+    // сохранение настроек
+    const saved = await window.api.saveConfig({ updateIntervalSec: 25 });
+    check("настройки сохраняются", saved.ok, saved.error ?? "");
+
+    // Discord
+    const discord = await window.api.testDiscord();
+    check("Discord отвечает", discord.ok, discord.error ?? "");
+
+    // запуск присутствия
+    const started = await window.api.start();
+    check("присутствие запускается", started.ok, started.error ?? "");
+    await wait(2000);
+
+    const state = await window.api.getState();
+    check("состояние running", state?.running === true, state?.phase);
+    check("снимок профиля есть", Boolean(state?.snapshot), state?.snapshot?.status);
+    check("присутствие собрано", Boolean(state?.presence?.details), state?.presence?.details);
+    check("карточка обновилась", $("card-details").textContent !== "Вне игры" && $("card-details").textContent !== "Ожидание данных…", $("card-details").textContent);
+    check("страж в карточке", $("st-guardian").textContent !== "—", $("st-guardian").textContent);
+
+    // стоп
+    const stopped = await window.api.stop();
+    check("присутствие останавливается", stopped.ok, stopped.error ?? "");
+    await wait(400);
+    const after = await window.api.getState();
+    check("running=false после стопа", after?.running === false);
+    check("карточка сброшена", $("card-state").textContent === "Присутствие не запущено", $("card-state").textContent);
+  } catch (error) {
+    check("исключение", false, error.message);
+  }
+
+  return results;
+})();

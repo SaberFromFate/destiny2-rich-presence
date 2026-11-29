@@ -1,0 +1,20 @@
+{
+  "discordClientId": "1576355386972180692",
+  "bungieApiKey": "",
+  "bungieName": "",
+  "oauth": {
+    "clientId": "",
+    "clientSecret": "",
+    "redirectUrl": "https://127.0.0.1:7778/callback"
+  },
+  "language": "ru",
+  "updateIntervalSec": 25,
+  "showWhenOffline": true,
+  "offlineDetails": "Вне игры",
+  "offlineState": "Свет ждёт своего стража",
+  "buttons": true,
+  "autoStart": true,
+  "profileUrl": "",
+  "showCard": true,
+  "verbose": false
+}
