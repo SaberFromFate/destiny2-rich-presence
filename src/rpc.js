@@ -70,12 +70,24 @@ export class Rpc {
 
   async setActivity(payload) {
     if (!this.ready || !payload) return false;
-    const user = this.user;
-    if (!user) return false;
     try {
-      const activity = { type: 0, ...payload };
-      if (typeof user.setActivity === "function") await user.setActivity(activity);
-      else await this.client.setActivity?.(activity);
+      // Шлём нативный SET_ACTIVITY: библиотека теряет часть полей при своей
+      // нормализации (в частности, ассеты), поэтому собираем payload сами.
+      const activity = { type: 0 };
+      if (payload.details) activity.details = payload.details;
+      if (payload.state) activity.state = payload.state;
+      if (payload.startTimestamp) activity.timestamps = { start: payload.startTimestamp };
+      if (payload.assets && Object.keys(payload.assets).length) activity.assets = payload.assets;
+      if (payload.buttons?.length) activity.buttons = payload.buttons;
+      if (payload.detailsUrl) activity.details_url = payload.detailsUrl;
+      if (payload.stateUrl) activity.state_url = payload.stateUrl;
+      if (payload.instance) activity.instance = true;
+
+      const response = await this.client.request("SET_ACTIVITY", { pid: process.pid, activity });
+      const applied = response?.data?.assets;
+      if (activity.assets && !applied) {
+        this.log("Discord не принял картинку (ассет не найден).");
+      }
       this.lastPayload = payload;
       return true;
     } catch (error) {

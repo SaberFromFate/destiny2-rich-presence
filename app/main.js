@@ -155,7 +155,7 @@ function createWindow() {
           state: "Призматический охотник · Свет 2020",
           startTimestamp: Date.now() - 42 * 60 * 1000 - 17000,
           assets: {
-            largeImageKey: "https://cdn.cloudflare.steamstatic.com/steam/apps/1085660/header.jpg",
+            large_image: "https://cdn.cloudflare.steamstatic.com/steam/apps/1085660/header.jpg",
           },
           buttons: [
             { label: "Bungie.net", url: "https://www.bungie.net" },

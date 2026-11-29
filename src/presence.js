@@ -81,16 +81,16 @@ function offlinePresence(config, guardian, artKey) {
   };
 }
 
-/** Разворачиваем короткие имена в поля библиотеки, не оставляя пустых ключей. */
+/** Разворачиваем короткие имена в поля Discord, не оставляя пустых ключей. */
 function assets({ large, largeText, small, smallText }) {
   const out = {};
   if (large) {
-    out.largeImageKey = large;
-    if (largeText) out.largeImageText = truncate(largeText, 128);
+    out.large_image = large;
+    if (largeText) out.large_text = truncate(largeText, 128);
   }
   if (small) {
-    out.smallImageKey = small;
-    if (smallText) out.smallImageText = truncate(smallText, 128);
+    out.small_image = small;
+    if (smallText) out.small_text = truncate(smallText, 128);
   }
   return out;
 }

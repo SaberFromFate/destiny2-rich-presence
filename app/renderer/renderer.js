@@ -372,7 +372,7 @@ function render() {
 
   $("toggle-btn").textContent = running ? "Остановить" : "Запустить";
 
-  const art = state?.previewImage || (presence?.assets?.largeImageKey?.startsWith("http") ? presence.assets.largeImageKey : null);
+  const art = state?.previewImage || (presence?.assets?.large_image?.startsWith("http") ? presence.assets.large_image : null);
   const artEl = $("card-art");
   const cardEl = $("presence-card");
   cardEl.classList.toggle("no-art", !art);
