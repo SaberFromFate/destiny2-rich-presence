@@ -34,45 +34,30 @@ export class DiscordAssets {
     this.available = null;
     this.fetchedAt = 0;
     this.pending = null;
+    this.packKeys = new Set();
+    if (this.mapping) {
+      for (const key of Object.values(this.mapping.activities)) this.packKeys.add(key);
+      for (const key of Object.values(this.mapping.types)) this.packKeys.add(key);
+      for (const key of Object.values(this.mapping.destinations)) this.packKeys.add(key);
+      for (const key of [this.mapping.orbit, this.mapping.offline, this.mapping.generic]) {
+        if (key) this.packKeys.add(key);
+      }
+    }
   }
 
   get total() {
-    if (!this.mapping) return 0;
-    const keys = new Set([
-      ...Object.values(this.mapping.activities),
-      ...Object.values(this.mapping.types),
-      ...Object.values(this.mapping.destinations),
-      this.mapping.orbit,
-      this.mapping.offline,
-      this.mapping.generic,
-    ]);
-    keys.delete(null);
-    return keys.size;
+    return this.packKeys.size;
   }
 
   get loaded() {
     if (!this.available) return 0;
     let count = 0;
-    for (const key of this.available) {
-      if (this.#isPackKey(key)) count += 1;
-    }
+    for (const key of this.available) if (this.packKeys.has(key)) count += 1;
     return count;
   }
 
   get ready() {
     return Boolean(this.available && this.available.size > 0);
-  }
-
-  #isPackKey(key) {
-    if (!this.mapping) return false;
-    return (
-      Object.values(this.mapping.activities).includes(key) ||
-      Object.values(this.mapping.types).includes(key) ||
-      Object.values(this.mapping.destinations).includes(key) ||
-      key === this.mapping.orbit ||
-      key === this.mapping.offline ||
-      key === this.mapping.generic
-    );
   }
 
   /** Публичный список ассетов приложения — авторизация не нужна. */
