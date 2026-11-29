@@ -12,7 +12,7 @@ import { DATA_DIR, ensureDataDir } from "./config.js";
 const ACTIVITY_TABLE = "DestinyActivityDefinition";
 const TYPE_TABLE = "DestinyActivityTypeDefinition";
 /** Версия формата кэша: меняем, когда добавляем поля в строки активностей. */
-const CACHE_SCHEMA = 2;
+const CACHE_SCHEMA = 4;
 
 export class WorldContent {
   constructor(client, { log = () => {} } = {}) {
@@ -63,7 +63,7 @@ export class WorldContent {
         icon: def?.displayProperties?.icon ?? "",
         isPlaylist: Boolean(def?.isPlaylist),
         destinationHash: def?.destinationHash ?? 0,
-        maxParty: def?.matchmaking?.maxParty ?? 0,
+        maxPlayers: def?.matchmaking?.maxPlayers ?? 0,
       });
     }
 
@@ -105,7 +105,7 @@ export class WorldContent {
       const raw = JSON.parse(fs.readFileSync(this.cachePath, "utf8"));
       if (raw.schema !== CACHE_SCHEMA || raw.language !== this.language) return false;
       for (const [hash, value] of Object.entries(raw.activities ?? {})) {
-        const [name, activityTypeHash, pgcrImage, isPlaylist, destinationHash, icon, maxParty] = value;
+        const [name, activityTypeHash, pgcrImage, isPlaylist, destinationHash, icon, maxPlayers] = value;
         this.activities.set(Number(hash), {
           name,
           activityTypeHash,
@@ -113,7 +113,7 @@ export class WorldContent {
           icon: icon ?? "",
           isPlaylist: Boolean(isPlaylist),
           destinationHash,
-          maxParty: maxParty ?? 0,
+          maxPlayers: maxPlayers ?? 0,
         });
       }
       for (const [hash, name] of Object.entries(raw.types ?? {})) {
@@ -138,7 +138,7 @@ export class WorldContent {
           def.isPlaylist ? 1 : 0,
           def.destinationHash,
           def.icon,
-          def.maxParty,
+          def.maxPlayers
         ];
       }
       const types = {};

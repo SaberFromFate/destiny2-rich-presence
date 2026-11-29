@@ -26,6 +26,7 @@ function trim(entityType, definition) {
     out.isPlaylist = Boolean(definition.isPlaylist);
     out.matchmaking = Boolean(definition.matchmaking?.isMatchmade);
     out.maxParty = definition.matchmaking?.maxParty ?? 0;
+    out.maxPlayers = definition.matchmaking?.maxPlayers ?? 0;
     out.destinationHash = definition.destinationHash ?? 0;
   }
   if (entityType === "DestinyInventoryItemDefinition") {
@@ -51,10 +52,15 @@ export class Definitions {
     ensureDataDir();
     try {
       const raw = JSON.parse(fs.readFileSync(CACHE_FILE, "utf8").replace(/^\uFEFF/, ""));
-      if (raw && typeof raw.entities === "object") this.data = raw;
+      if (raw && typeof raw.entities === "object") {
+        this.data = raw;
+        // Старый кэш не знает про maxPlayers — перечитаем определения по мере надобности.
+        if (raw.schema !== CACHE_SCHEMA) this.data.entities = {};
+      }
     } catch {
       /* кэша ещё нет — это нормально */
     }
+    this.data.schema = CACHE_SCHEMA;
 
     let manifest = null;
     try {
@@ -66,10 +72,6 @@ export class Definitions {
     } catch (error) {
       this.data.version = this.data.version ?? "unknown";
       this.log(`Манифест недоступен: ${error.message}`);
-    }
-    if (this.data.schema !== CACHE_SCHEMA) {
-      this.data.entities = {};
-      this.data.schema = CACHE_SCHEMA;
     }
     if (this.data.language !== this.client.language) {
       this.data.entities = {};

@@ -42,7 +42,7 @@ export async function getSnapshot({ bungie, defs, membership }) {
   const equipment = profile.characterEquipment?.data ?? {};
   const progressions = profile.characterProgressions?.data ?? {};
   const transitory = profile.profileTransitoryData?.data ?? null;
-  const fireteam = fireteamSize(transitory);
+  const team = teamInfo(transitory);
 
   const choice = pickCharacter(characters, activities);
   if (!choice) throw new Error("В профиле нет персонажей Destiny 2.");
@@ -73,7 +73,7 @@ export async function getSnapshot({ bungie, defs, membership }) {
     subclass,
     activity: null,
     stage: null,
-    fireteam,
+    fireteam: team.party,
     maxFireteam: 0,
     fetchedAt: Date.now(),
   };
@@ -111,7 +111,11 @@ export async function getSnapshot({ bungie, defs, membership }) {
   }
 
   snapshot.status = "activity";
-  snapshot.maxFireteam = def?.maxParty || 0;
+  // numberOfPlayers считает всю команду, включая стражей из подбора игроков.
+  snapshot.fireteam = Math.max(snapshot.fireteam, team.players);
+  snapshot.maxFireteam = teamLimit(activityData.currentActivityModeType, def, snapshot.fireteam);
+  // В социальных зонах numberOfPlayers может считать всю инстанцию, а не отряд.
+  snapshot.fireteam = Math.min(snapshot.fireteam, snapshot.maxFireteam);
   snapshot.activity = {
     hash: activityHash,
     name: def?.name || "Неизвестная активность",
@@ -127,15 +131,44 @@ export async function getSnapshot({ bungie, defs, membership }) {
 }
 
 /**
- * Размер боевой группы из transitory-компонента.
- * partyMembers содержит и самого игрока, статус — битовые флаги.
+ * Лимит команды по режиму активности. maxPlayers/maxParty из манифеста
+ * для некоторых миссий завышены (у «Осквернённой» maxPlayers = 9), поэтому
+ * для известных режимов берём реальный размер команды.
  */
-function fireteamSize(transitory) {
+const TEAM_LIMIT_BY_MODE = {
+  2: 3, // Сюжет
+  3: 3, // Налёт
+  4: 6, // Рейд
+  5: 6, // PvP
+  6: 3, // Патруль
+  7: 3, // PvE-плейлист
+  16: 3, // Сумрачный налет
+  17: 3,
+  18: 3,
+  46: 3,
+  47: 3,
+  63: 4, // Гамбит
+  82: 3, // Подземелье
+};
+
+function teamLimit(modeType, def, size) {
+  const known = TEAM_LIMIT_BY_MODE[Number(modeType)] || 0;
+  const fallback = Number(def?.maxPlayers) || Number(def?.maxParty) || 0;
+  return Math.max(known || fallback, size);
+}
+
+/**
+ * Размер боевой группы из transitory-компонента.
+ * party — собранный отряд (partyMembers), players — вся команда в активности,
+ * включая стражей из подбора игроков (numberOfPlayers).
+ */
+function teamInfo(transitory) {
   const party = Array.isArray(transitory?.partyMembers) ? transitory.partyMembers : [];
   const members = party.filter((member) => (Number(member?.status) & FIRETEAM_MEMBER) !== 0);
-  // numberOfPlayers включает подбор игроков, поэтому его не используем:
-  // в боевую группу идут только участники отряда.
-  return members.length;
+  return {
+    party: members.length,
+    players: Number(transitory?.currentActivity?.numberOfPlayers) || 0,
+  };
 }
 
 /**
