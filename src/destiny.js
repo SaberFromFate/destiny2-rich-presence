@@ -74,6 +74,7 @@ export async function getSnapshot({ bungie, defs, membership }) {
     activity: null,
     stage: null,
     fireteam,
+    maxFireteam: 0,
     fetchedAt: Date.now(),
   };
 
@@ -90,6 +91,8 @@ export async function getSnapshot({ bungie, defs, membership }) {
   // Орбита — служебная активность без названия.
   if (activityHash === ORBIT_ACTIVITY || (def && !def.name)) {
     snapshot.status = "orbit";
+    // Вне активности действует обычный лимит отряда — 6 стражей.
+    snapshot.maxFireteam = 6;
     return snapshot;
   }
 
@@ -108,6 +111,7 @@ export async function getSnapshot({ bungie, defs, membership }) {
   }
 
   snapshot.status = "activity";
+  snapshot.maxFireteam = def?.maxParty || 0;
   snapshot.activity = {
     hash: activityHash,
     name: def?.name || "Неизвестная активность",
@@ -129,8 +133,9 @@ export async function getSnapshot({ bungie, defs, membership }) {
 function fireteamSize(transitory) {
   const party = Array.isArray(transitory?.partyMembers) ? transitory.partyMembers : [];
   const members = party.filter((member) => (Number(member?.status) & FIRETEAM_MEMBER) !== 0);
-  if (members.length) return members.length;
-  return Number(transitory?.currentActivity?.numberOfPlayers) || 0;
+  // numberOfPlayers включает подбор игроков, поэтому его не используем:
+  // в боевую группу идут только участники отряда.
+  return members.length;
 }
 
 /**

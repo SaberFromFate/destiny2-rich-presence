@@ -42,6 +42,7 @@
     check("состояние running", state?.running === true, state?.phase);
     check("снимок профиля есть", Boolean(state?.snapshot), state?.snapshot?.status);
     check("боевая группа посчитана", Number.isFinite(state?.snapshot?.fireteam), String(state?.snapshot?.fireteam));
+    check("лимит группы известен", Number.isFinite(state?.snapshot?.maxFireteam) && state.snapshot.maxFireteam > 0, String(state?.snapshot?.maxFireteam));
     check("присутствие собрано", Boolean(state?.presence?.details), state?.presence?.details);
     check("карточка обновилась", $("card-details").textContent !== "Вне игры" && $("card-details").textContent !== "Ожидание данных…", $("card-details").textContent);
     check("страж в карточке", $("st-guardian").textContent !== "—", $("st-guardian").textContent);

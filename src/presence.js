@@ -31,9 +31,10 @@ export function buildPresence(snapshot, config, runtime = {}) {
   // Игрок вышел из Destiny 2 — присутствие снимается полностью, а не «Вне игры».
   if (!snapshot || snapshot.status === "offline" || !snapshot.guardian) return null;
 
-  const { guardian, subclass, activity, fireteam, stage } = snapshot;
+  const { guardian, subclass, activity, fireteam, maxFireteam, stage } = snapshot;
   const light = guardian.light ? `Свет ${guardian.light}` : "";
-  const group = fireteam > 0 ? `Боевая группа ${fireteam}` : "";
+  const capacity = fireteam > 0 && maxFireteam > 0 ? `${fireteam}/${maxFireteam}` : fireteam > 0 ? String(fireteam) : "";
+  const group = capacity ? `Боевая группа ${capacity}` : "";
   const stateLine = [subclass?.name, light, group].filter(Boolean).join(" · ");
 
   if (snapshot.status === "orbit") {

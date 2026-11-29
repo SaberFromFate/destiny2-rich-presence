@@ -11,6 +11,8 @@ import { DATA_DIR, ensureDataDir } from "./config.js";
 
 const ACTIVITY_TABLE = "DestinyActivityDefinition";
 const TYPE_TABLE = "DestinyActivityTypeDefinition";
+/** Версия формата кэша: меняем, когда добавляем поля в строки активностей. */
+const CACHE_SCHEMA = 2;
 
 export class WorldContent {
   constructor(client, { log = () => {} } = {}) {
@@ -61,6 +63,7 @@ export class WorldContent {
         icon: def?.displayProperties?.icon ?? "",
         isPlaylist: Boolean(def?.isPlaylist),
         destinationHash: def?.destinationHash ?? 0,
+        maxParty: def?.matchmaking?.maxParty ?? 0,
       });
     }
 
@@ -100,9 +103,9 @@ export class WorldContent {
   #readCache() {
     try {
       const raw = JSON.parse(fs.readFileSync(this.cachePath, "utf8"));
-      if (raw.language !== this.language) return false;
+      if (raw.schema !== CACHE_SCHEMA || raw.language !== this.language) return false;
       for (const [hash, value] of Object.entries(raw.activities ?? {})) {
-        const [name, activityTypeHash, pgcrImage, isPlaylist, destinationHash, icon] = value;
+        const [name, activityTypeHash, pgcrImage, isPlaylist, destinationHash, icon, maxParty] = value;
         this.activities.set(Number(hash), {
           name,
           activityTypeHash,
@@ -110,6 +113,7 @@ export class WorldContent {
           icon: icon ?? "",
           isPlaylist: Boolean(isPlaylist),
           destinationHash,
+          maxParty: maxParty ?? 0,
         });
       }
       for (const [hash, name] of Object.entries(raw.types ?? {})) {
@@ -127,13 +131,27 @@ export class WorldContent {
       ensureDataDir();
       const activities = {};
       for (const [hash, def] of this.activities) {
-        activities[hash] = [def.name, def.activityTypeHash, def.pgcrImage, def.isPlaylist ? 1 : 0, def.destinationHash, def.icon];
+        activities[hash] = [
+          def.name,
+          def.activityTypeHash,
+          def.pgcrImage,
+          def.isPlaylist ? 1 : 0,
+          def.destinationHash,
+          def.icon,
+          def.maxParty,
+        ];
       }
       const types = {};
       for (const [hash, def] of this.types) types[hash] = def.name;
       fs.writeFileSync(
         this.cachePath,
-        JSON.stringify({ version: this.version, language: this.language, activities, types }),
+        JSON.stringify({
+          schema: CACHE_SCHEMA,
+          version: this.version,
+          language: this.language,
+          activities,
+          types,
+        }),
         "utf8",
       );
       this.#pruneOldCaches();

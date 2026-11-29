@@ -9,6 +9,8 @@ import { WorldContent } from "./world.js";
 
 const CACHE_FILE = path.join(DATA_DIR, "definitions.json");
 const SAVE_DELAY_MS = 1500;
+/** Версия формата кэша: старые записи без новых полей перечитываем заново. */
+const CACHE_SCHEMA = 2;
 
 /** Оставляем только поля, которые реально нужны присутствию. */
 function trim(entityType, definition) {
@@ -22,7 +24,8 @@ function trim(entityType, definition) {
     out.activityTypeHash = definition.activityTypeHash ?? 0;
     out.pgcrImage = definition.pgcrImage ?? "";
     out.isPlaylist = Boolean(definition.isPlaylist);
-    out.matchmaking = Boolean(definition.matchmaking);
+    out.matchmaking = Boolean(definition.matchmaking?.isMatchmade);
+    out.maxParty = definition.matchmaking?.maxParty ?? 0;
     out.destinationHash = definition.destinationHash ?? 0;
   }
   if (entityType === "DestinyInventoryItemDefinition") {
@@ -63,6 +66,10 @@ export class Definitions {
     } catch (error) {
       this.data.version = this.data.version ?? "unknown";
       this.log(`Манифест недоступен: ${error.message}`);
+    }
+    if (this.data.schema !== CACHE_SCHEMA) {
+      this.data.entities = {};
+      this.data.schema = CACHE_SCHEMA;
     }
     if (this.data.language !== this.client.language) {
       this.data.entities = {};
