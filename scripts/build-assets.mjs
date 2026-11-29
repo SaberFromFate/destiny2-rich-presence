@@ -157,23 +157,36 @@ const locationKeyByPgcr = new Map(); // pgcr -> loc-*
 for (const [destinationHash, pgcr] of destinationArt) {
   const name = destNames.get(String(destinationHash)) ?? "";
   if (!name) continue;
-  const key = `loc-${slugify(name)}`;
+  const key = `loc-${slugify(name).slice(0, 46)}`;
   if (!locationKeyByPgcr.has(pgcr)) locationKeyByPgcr.set(pgcr, key);
 }
 
 const pgcrToKey = new Map();
 const usedKeys = new Map();
 
+/** Discord не принимает ключи длиннее 50 символов. */
+const KEY_MAX = 50;
+const shortHash = (text) => {
+  let hash = 0;
+  for (let i = 0; i < text.length; i += 1) hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
+  return hash.toString(36).slice(0, 5);
+};
+
 function keyFor(pgcr) {
   if (pgcrToKey.has(pgcr)) return pgcrToKey.get(pgcr);
+
   const locationKey = locationKeyByPgcr.get(pgcr);
   const base = path.basename(new URL(pgcr, "https://www.bungie.net").pathname, path.extname(pgcr));
-  let key = locationKey ?? `art-${slugify(base)}`;
+  const prefix = locationKey ? "loc-" : "art-";
+  const slug = slugify(base);
+  const room = KEY_MAX - prefix.length;
 
-  // Страховка от совпадения ключей у разных картинок.
+  let key = prefix + slug.slice(0, room);
   if (usedKeys.has(key) && usedKeys.get(key) !== pgcr) {
-    key = `${key}-${slugify(base).slice(-6)}`;
+    const suffix = `-${shortHash(pgcr)}`;
+    key = prefix + slug.slice(0, room - suffix.length) + suffix;
   }
+
   usedKeys.set(key, pgcr);
   pgcrToKey.set(pgcr, key);
   return key;

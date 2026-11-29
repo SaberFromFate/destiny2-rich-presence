@@ -27,7 +27,7 @@ export class PresenceService extends EventEmitter {
       auth: this.auth,
     });
     this.defs = new Definitions(this.bungie, { log: (message) => this.log(message) });
-    this.discordAssets = new DiscordAssets(config.discordClientId);
+    this.discordAssets = new DiscordAssets(config.discordClientId, { codec });
     this.rpc = new Rpc({ clientId: config.discordClientId, log: (m) => this.log(m) });
     this.sessionStart = Date.now();
     this.timer = null;
@@ -96,10 +96,10 @@ export class PresenceService extends EventEmitter {
 
       try {
         await this.discordAssets.refresh();
-        if (this.discordAssets.ready) {
-          this.log(`Арт для Discord: загружено ${this.discordAssets.loaded}`);
+        if (this.discordAssets.known) {
+          this.log(`Арт для Discord: загружено ${this.discordAssets.loaded} из ${this.discordAssets.total}`);
         } else {
-          this.log("Арт для Discord не загружен — картинка в карточке не появится.");
+          this.log(`Арт для Discord: пак ${this.discordAssets.total} картинок, ключи отправляются как есть.`);
         }
       } catch {
         /* список ассетов не критичен */

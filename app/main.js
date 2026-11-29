@@ -316,13 +316,14 @@ function registerIpc() {
   ipcMain.handle("assets:status", async () => {
     const cfg = readConfig();
     if (!assetProbe || assetProbe.clientId !== cfg.discordClientId) {
-      assetProbe = new DiscordAssets(cfg.discordClientId);
+      assetProbe = new DiscordAssets(cfg.discordClientId, { codec });
     }
     await assetProbe.refresh({ force: true });
     return {
       loaded: assetProbe.loaded,
       total: assetProbe.total,
-      ready: assetProbe.ready,
+      known: assetProbe.known,
+      hasToken: assetProbe.hasToken,
       dir: packDir(),
       clientId: cfg.discordClientId,
     };

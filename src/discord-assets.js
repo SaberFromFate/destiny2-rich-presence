@@ -1,14 +1,21 @@
 /**
  * Арт для карточки Discord.
  *
- * Discord не рисует внешние URL в RPC (нужен токен бота для их проксирования),
- * поэтому картинки загружаются в приложение как Art Assets, а мы шлём ключ.
- * Наличие ключей проверяем публичным списком ассетов приложения.
+ * Discord не рисует внешние URL в Rich Presence, поэтому картинки загружаются
+ * в приложение как Art Assets, а мы шлём ключ.
+ *
+ * Публичный список ассетов Discord отдаёт пустым даже когда они есть,
+ * поэтому по умолчанию ключ отправляется «оптимистично» (если картинки нет —
+ * Discord просто ничего не покажет). Если в настройках есть токен бота,
+ * список читается авторизованно и используется для точного статуса.
  */
 import fs from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { DATA_DIR } from "./config.js";
 
 const MAP_PATH = fileURLToPath(new URL("./discord-assets.json", import.meta.url));
+const TOKEN_FILE = path.join(DATA_DIR, "discord-bot-token");
 const CACHE_TTL_MS = 10 * 60_000;
 
 function readMapping() {
@@ -27,13 +34,25 @@ function readMapping() {
   }
 }
 
+function readToken(codec) {
+  try {
+    const raw = fs.readFileSync(TOKEN_FILE, "utf8").trim();
+    const text = codec ? codec.decode(raw) : raw;
+    return text.trim();
+  } catch {
+    return "";
+  }
+}
+
 export class DiscordAssets {
-  constructor(clientId) {
+  constructor(clientId, { codec } = {}) {
     this.clientId = clientId;
+    this.codec = codec;
     this.mapping = readMapping();
     this.available = null;
     this.fetchedAt = 0;
     this.pending = null;
+    this.token = readToken(codec);
     this.packKeys = new Set();
     if (this.mapping) {
       for (const key of Object.values(this.mapping.activities)) this.packKeys.add(key);
@@ -43,6 +62,10 @@ export class DiscordAssets {
         if (key) this.packKeys.add(key);
       }
     }
+  }
+
+  get hasToken() {
+    return Boolean(this.token);
   }
 
   get total() {
@@ -56,26 +79,31 @@ export class DiscordAssets {
     return count;
   }
 
-  get ready() {
-    return Boolean(this.available && this.available.size > 0);
+  /** Точный статус есть только при токене: публичный список врёт. */
+  get known() {
+    return Boolean(this.token) && Boolean(this.available);
   }
 
-  /** Публичный список ассетов приложения — авторизация не нужна. */
   async refresh({ force = false } = {}) {
-    if (!this.clientId) return this.available;
+    if (!this.clientId || !this.token) return this.available;
     if (!force && this.available && Date.now() - this.fetchedAt < CACHE_TTL_MS) return this.available;
     if (this.pending) return this.pending;
 
     this.pending = (async () => {
       try {
-        const response = await fetch(`https://discord.com/api/v9/oauth2/applications/${this.clientId}/assets`, {
-          headers: { "User-Agent": "Destiny2RichPresence/2.0 (+https://github.com/SaberFromFate/destiny2-rich-presence)" },
+        const response = await fetch(`https://discord.com/api/v10/applications/${this.clientId}/assets`, {
+          headers: {
+            Authorization: `Bot ${this.token}`,
+            "User-Agent": "Destiny2RichPresence/2.0 (+https://github.com/SaberFromFate/destiny2-rich-presence)",
+          },
           signal: AbortSignal.timeout(15000),
         });
         if (!response.ok) return this.available;
         const list = await response.json();
         this.available = new Set(
-          (Array.isArray(list) ? list : []).map((item) => String(item?.name ?? "").toLowerCase()).filter(Boolean),
+          (Array.isArray(list) ? list : [])
+            .map((item) => String(item?.key ?? item?.name ?? "").toLowerCase())
+            .filter(Boolean),
         );
         this.fetchedAt = Date.now();
       } catch {
@@ -91,13 +119,15 @@ export class DiscordAssets {
 
   #pick(key) {
     if (!key) return null;
-    if (!this.available) return null;
-    return this.available.has(String(key).toLowerCase()) ? String(key).toLowerCase() : null;
+    const normalized = String(key).toLowerCase();
+    // Список неизвестен — отправляем ключ, пусть Discord сам решает.
+    if (!this.available) return normalized;
+    return this.available.has(normalized) ? normalized : null;
   }
 
-  /** Ключ ассета для текущего состояния или null, если арт не загружен. */
+  /** Ключ ассета для текущего состояния или null. */
   resolve({ hash, typeHash, destinationHash, status }) {
-    if (!this.mapping || !this.available) return null;
+    if (!this.mapping) return null;
 
     if (status === "orbit") return this.#pick(this.mapping.orbit) ?? this.#pick(this.mapping.generic);
     if (status === "offline") return this.#pick(this.mapping.offline) ?? this.#pick(this.mapping.generic);

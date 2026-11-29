@@ -153,16 +153,21 @@ async function loadAssetsStatus() {
   try {
     const status = await bridge.assetsStatus();
     const badge = $("assets-badge");
-    if (status.ready) {
+    if (status.known) {
       badge.textContent = `${status.loaded} из ${status.total}`;
-      badge.className = "badge ok";
-      $("assets-status").textContent = "Ассеты найдены — картинка появится в карточке.";
+      badge.className = status.loaded >= status.total ? "badge ok" : "badge";
+      $("assets-status").textContent =
+        status.loaded >= status.total
+          ? "Все картинки на месте — арт показывается в карточке."
+          : `Загружено ${status.loaded} из ${status.total}. Остальные добавьте в портале.`;
     } else {
-      badge.textContent = "не загружено";
+      badge.textContent = `пак: ${status.total}`;
       badge.className = "badge";
-      $("assets-status").textContent = "Загрузите файлы в портал — приложение подхватит их само.";
+      $("assets-status").textContent = status.hasToken
+        ? "Проверяю список ассетов…"
+        : "Ключи отправляются в Discord; загрузите пак в Art Assets один раз.";
     }
-  } catch (error) {
+  } catch {
     $("assets-status").textContent = "Не удалось проверить ассеты.";
   }
 }
