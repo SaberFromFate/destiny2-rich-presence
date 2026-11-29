@@ -17,6 +17,7 @@ function readMapping() {
     return {
       activities: raw.activities ?? {},
       types: raw.types ?? {},
+      destinations: raw.destinations ?? {},
       orbit: raw.orbit ?? null,
       offline: raw.offline ?? null,
       generic: raw.generic ?? null,
@@ -40,6 +41,7 @@ export class DiscordAssets {
     const keys = new Set([
       ...Object.values(this.mapping.activities),
       ...Object.values(this.mapping.types),
+      ...Object.values(this.mapping.destinations),
       this.mapping.orbit,
       this.mapping.offline,
       this.mapping.generic,
@@ -66,6 +68,7 @@ export class DiscordAssets {
     return (
       Object.values(this.mapping.activities).includes(key) ||
       Object.values(this.mapping.types).includes(key) ||
+      Object.values(this.mapping.destinations).includes(key) ||
       key === this.mapping.orbit ||
       key === this.mapping.offline ||
       key === this.mapping.generic
@@ -108,14 +111,18 @@ export class DiscordAssets {
   }
 
   /** Ключ ассета для текущего состояния или null, если арт не загружен. */
-  resolve({ hash, typeHash, status }) {
+  resolve({ hash, typeHash, destinationHash, status }) {
     if (!this.mapping || !this.available) return null;
 
     if (status === "orbit") return this.#pick(this.mapping.orbit) ?? this.#pick(this.mapping.generic);
     if (status === "offline") return this.#pick(this.mapping.offline) ?? this.#pick(this.mapping.generic);
 
+    // 1) конкретная активность (рейды), 2) локация, 3) тип активности
     const byActivity = hash ? this.#pick(this.mapping.activities[String(hash)]) : null;
     if (byActivity) return byActivity;
+
+    const byDestination = destinationHash ? this.#pick(this.mapping.destinations[String(destinationHash)]) : null;
+    if (byDestination) return byDestination;
 
     const byType = typeHash ? this.#pick(this.mapping.types[String(typeHash)]) : null;
     if (byType) return byType;

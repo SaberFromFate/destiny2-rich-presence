@@ -106,8 +106,8 @@ function pickTypeImages() {
 }
 
 const typeBuckets = pickTypeImages();
-const typeHashes = [...typeBuckets.keys()];
-console.log(`типов с артом: ${typeHashes.length}, запрашиваю названия…`);
+const typeHashes = [...new Set(Object.values(world.activities).map((value) => String(value[1])))];
+console.log(`типов всего: ${typeHashes.length}, запрашиваю названия…`);
 
 const typeNames = new Map();
 for (const typeHash of typeHashes) {
@@ -118,7 +118,7 @@ fs.mkdirSync(OUT_DIR, { recursive: true });
 
 const plan = [];
 for (const [typeHash, bucket] of typeBuckets) {
-  const name = typeNames.get(typeHash);
+  const name = typeNames.get(String(typeHash));
   if (!name || TYPES_TO_SKIP.has(name)) continue;
   if (bucket.total < 3) continue;
   const [pgcr] = [...bucket.images.entries()].sort((a, b) => b[1] - a[1])[0];
@@ -145,7 +145,35 @@ if (raidType) {
   }
 }
 
-console.log(`к загрузке: типов ${plan.length}, рейдов ${raidPlan.length}`);
+/**
+ * Локации: вместо сотен кадров сюжетных миссий и Lost Sector показываем
+ * картинку планеты, где действие происходит. Патрульные активности
+ * дают по одному характерному кадру на каждую локацию.
+ */
+const patrolByDestination = new Map();
+for (const [, value] of Object.entries(world.activities)) {
+  const [, typeHash, pgcr, , destinationHash] = value;
+  if (!pgcr || pgcr.includes("placeholder") || !destinationHash) continue;
+  if (typeNames.get(String(typeHash)) !== "Explore") continue;
+  if (!patrolByDestination.has(String(destinationHash))) {
+    patrolByDestination.set(String(destinationHash), new Map());
+  }
+  const bucket = patrolByDestination.get(String(destinationHash));
+  bucket.set(pgcr, (bucket.get(pgcr) ?? 0) + 1);
+}
+
+const locationPlan = new Map(); // key -> { pgcr, label, destinations: [] }
+for (const [destinationHash, bucket] of patrolByDestination) {
+  const [pgcr] = [...bucket.entries()].sort((a, b) => b[1] - a[1])[0];
+  const def = await entity("DestinyDestinationDefinition", destinationHash);
+  const name = def?.displayProperties?.name ?? "";
+  if (!name) continue;
+  const key = `loc-${slugify(name)}`;
+  if (!locationPlan.has(key)) locationPlan.set(key, { key, pgcr, label: name, destinations: [] });
+  locationPlan.get(key).destinations.push(destinationHash);
+}
+
+console.log(`к загрузке: типов ${plan.length}, рейдов ${raidPlan.length}, локаций ${locationPlan.size}`);
 
 const downloaded = [];
 const keys = new Map();
@@ -165,6 +193,10 @@ for (const row of [...plan, ...raidPlan]) {
   if (entry.typeHash && !keys.has(`type:${entry.typeHash}`)) keys.set(`type:${entry.typeHash}`, row.key);
 }
 
+for (const row of locationPlan.values()) {
+  await fetchTo(row.key, `https://www.bungie.net${row.pgcr}`, `${row.label} (локация)`);
+}
+
 await fetchTo("art-orbit", HERO, "Орбита / вне игры", { hash: null, typeHash: null });
 
 const mapping = {
@@ -173,6 +205,7 @@ const mapping = {
   realm: "https://www.bungie.net",
   activities: {},
   types: {},
+  destinations: {},
   orbit: "art-orbit",
   offline: "art-orbit",
   generic: "art-orbit",
@@ -180,6 +213,9 @@ const mapping = {
 
 for (const row of plan) mapping.types[String(row.typeHash)] = row.key;
 for (const row of raidPlan) mapping.activities[String(row.hash)] = row.key;
+for (const row of locationPlan.values()) {
+  for (const destinationHash of row.destinations) mapping.destinations[String(destinationHash)] = row.key;
+}
 
 fs.writeFileSync(MAP_FILE, JSON.stringify(mapping, null, 2) + "\n", "utf8");
 

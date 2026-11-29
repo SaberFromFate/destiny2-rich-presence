@@ -229,6 +229,7 @@ export class PresenceService extends EventEmitter {
       const artKey = this.discordAssets.resolve({
         hash: snapshot.activity?.hash,
         typeHash: snapshot.activity?.typeHash,
+        destinationHash: snapshot.activity?.destinationHash,
         status: snapshot.status,
       });
 

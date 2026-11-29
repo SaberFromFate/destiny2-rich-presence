@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-29T15:24:01.927Z",
+  "generatedAt": "2026-11-29T15:55:08.829Z",
   "version": "245114.26.10.13.2000-1-bnet.66137",
   "realm": "https://www.bungie.net",
   "activities": {
@@ -57,6 +57,30 @@
     "3851289711": "type-solo-ops",
     "4088006058": "type-crucible",
     "4110605575": "type-strike"
+  },
+  "destinations": {
+    "126924919": "loc-arcadian-valley",
+    "290444260": "loc-the-moon",
+    "308080871": "loc-hellas-basin",
+    "359854275": "loc-the-tangled-shore",
+    "677774031": "loc-the-moon",
+    "697502628": "loc-european-dead-zone",
+    "1199524104": "loc-european-dead-zone",
+    "1416096592": "loc-the-dreaming-city",
+    "1729879943": "loc-europa",
+    "1925528349": "loc-mars",
+    "1993421442": "loc-mercury",
+    "2218917881": "loc-echo-mesa",
+    "2244580325": "loc-savath-ns-throne-world",
+    "2388758973": "loc-new-pacific-arcology",
+    "2481646875": "loc-neomuna",
+    "2779202173": "loc-the-dreaming-city",
+    "3093898507": "loc-nessus-orbit",
+    "3607432451": "loc-arcadian-valley",
+    "3821439926": "loc-the-tangled-shore",
+    "3990611421": "loc-cosmodrome",
+    "3998251206": "loc-the-pale-heart",
+    "4076196532": "loc-kepler"
   },
   "orbit": "art-orbit",
   "offline": "art-orbit",

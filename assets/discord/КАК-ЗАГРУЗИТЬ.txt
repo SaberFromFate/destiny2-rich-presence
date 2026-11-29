@@ -5,7 +5,7 @@
 3. Ключ ассета = имя файла без расширения (portal сам приводит к нижнему регистру).
 4. Перезапустите приложение — оно само увидит ассеты и начнёт их использовать.
 
-Файлов: 53
+Файлов: 70
 
 type-mission.jpg  —  Mission
 type-seasonal.jpg  —  Seasonal Arena
@@ -59,4 +59,21 @@ act-root-of-nightmares.jpg  —  Root of Nightmares: Standard
 act-pantheon.jpg  —  Pantheon: Morgeth Surpassing: Customize
 act-featured-encore.jpg  —  Featured Encore: Warpriest: Atraks Sovereign
 act-the-pantheon.jpg  —  The Pantheon: Oryx Exalted
+loc-new-pacific-arcology.jpg  —  New Pacific Arcology (локация)
+loc-echo-mesa.jpg  —  Echo Mesa (локация)
+loc-arcadian-valley.jpg  —  Arcadian Valley (локация)
+loc-european-dead-zone.jpg  —  European Dead Zone (локация)
+loc-the-tangled-shore.jpg  —  The Tangled Shore (локация)
+loc-the-dreaming-city.jpg  —  The Dreaming City (локация)
+loc-mercury.jpg  —  Mercury (локация)
+loc-kepler.jpg  —  Kepler (локация)
+loc-hellas-basin.jpg  —  Hellas Basin (локация)
+loc-savath-ns-throne-world.jpg  —  Savathûn's Throne World (локация)
+loc-the-moon.jpg  —  The Moon (локация)
+loc-neomuna.jpg  —  Neomuna (локация)
+loc-the-pale-heart.jpg  —  The Pale Heart (локация)
+loc-europa.jpg  —  Europa (локация)
+loc-cosmodrome.jpg  —  Cosmodrome (локация)
+loc-mars.jpg  —  Mars (локация)
+loc-nessus-orbit.jpg  —  Nessus Orbit (локация)
 art-orbit.jpg  —  Орбита / вне игры
