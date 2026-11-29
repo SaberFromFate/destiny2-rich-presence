@@ -10,6 +10,9 @@ import { truncate } from "./util.js";
 const LINK_BUNGIE = "https://www.bungie.net/7/ru/Destiny";
 const LINK_STEAM = "https://store.steampowered.com/app/1085660/Destiny_2/";
 
+const RAID_TYPE = 2043403989;
+const DUNGEON_TYPE = 608898761;
+
 /**
  * Арт на случай орбиты: баннер эмблемы (474×96) в квадратном превью Discord
  * кадрируется в пустую середину, поэтому берём качественный ключевой арт.
@@ -30,7 +33,7 @@ export function buildPresence(snapshot, config, runtime = {}) {
 
   const { guardian, subclass, activity, fireteam, stage } = snapshot;
   const light = guardian.light ? `Свет ${guardian.light}` : "";
-  const group = fireteam > 0 ? `Группа ${fireteam}` : "";
+  const group = fireteam > 0 ? `Боевая группа ${fireteam}` : "";
   const stateLine = [subclass?.name, light, group].filter(Boolean).join(" · ");
 
   if (snapshot.status === "orbit") {
@@ -52,7 +55,14 @@ export function buildPresence(snapshot, config, runtime = {}) {
 
   const startedAt = normalizeTimestamp(activity?.startedAt, sessionStart);
   const activityName = activity?.name || "В игре";
-  const details = stage ? `${activityName} · Этап ${stage.index}/${stage.total}` : activityName;
+  const isRaidLike = [RAID_TYPE, DUNGEON_TYPE].includes(Number(activity?.typeHash));
+  const details = [
+    activityName,
+    isRaidLike ? activity?.typeName : "",
+    stage ? `Этап ${stage.index}/${stage.total}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return {
     details: truncate(details, 128),
     state: truncate(stateLine || guardian.className, 128),
