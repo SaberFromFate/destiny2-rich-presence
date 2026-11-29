@@ -183,7 +183,7 @@ function createWindow() {
     show: false,
     backgroundColor: "#0a0c11",
     autoHideMenuBar: true,
-    title: "Destiny 2 · Rich Presence",
+    title: "Destiny 2",
     titleBarStyle: "hidden",
     titleBarOverlay: { color: "#0a0c11", symbolColor: "#9aa2b4", height: 46 },
     icon: path.join(__dirname, "assets", "icon.png"),

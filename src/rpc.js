@@ -74,6 +74,8 @@ export class Rpc {
       // Шлём нативный SET_ACTIVITY: библиотека теряет часть полей при своей
       // нормализации (в частности, ассеты), поэтому собираем payload сами.
       const activity = { type: 0 };
+      // Для RPC-приложений Discord берёт название из activity.name, если оно задано.
+      if (payload.name) activity.name = payload.name;
       if (payload.details) activity.details = payload.details;
       if (payload.state) activity.state = payload.state;
       if (payload.startTimestamp) activity.timestamps = { start: payload.startTimestamp };

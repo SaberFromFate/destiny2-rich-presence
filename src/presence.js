@@ -39,6 +39,7 @@ export function buildPresence(snapshot, config, runtime = {}) {
 
   if (snapshot.status === "orbit") {
     return {
+      name: "Destiny 2",
       details: truncate("На орбите", 128),
       state: truncate(stateLine || guardian.className, 128),
       assets: assets({
@@ -65,6 +66,7 @@ export function buildPresence(snapshot, config, runtime = {}) {
     .filter(Boolean)
     .join(" · ");
   return {
+    name: "Destiny 2",
     details: truncate(details, 128),
     state: truncate(stateLine || guardian.className, 128),
     startTimestamp: startedAt,
