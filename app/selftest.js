@@ -30,8 +30,10 @@
     await wait(120);
     check("возврат на обзор", $("tab-overview").classList.contains("active"));
 
-    // сохранение настроек
-    const saved = await window.api.saveConfig({ updateIntervalSec: 25 });
+    // сохранение настроек (не меняем текущий интервал пользователя)
+    const saved = await window.api.saveConfig({
+      updateIntervalSec: config?.config?.updateIntervalSec,
+    });
     check("настройки сохраняются", saved.ok, saved.error ?? "");
 
     // запуск присутствия
