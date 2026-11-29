@@ -154,7 +154,10 @@ async function stageOf({ milestones, activityHash, activityName, defs }) {
       if (!match) continue;
 
       const completed = phases.filter((phase) => phase.complete).length;
-      return { index: Math.min(completed + 1, phases.length), total: phases.length };
+      // Все фазы закрыты — это либо уже пройденный рейд, либо повторный заход:
+      // номер этапа тут неизвестен, лучше не показывать его вовсе.
+      if (completed >= phases.length) return null;
+      return { index: completed + 1, total: phases.length };
     }
   }
   return null;
