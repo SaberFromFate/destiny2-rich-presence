@@ -97,17 +97,19 @@ function assets({ large, largeText, small, smallText }) {
 }
 
 function buttons(config, joinUrl) {
-  if (!config.buttons) return undefined;
   const list = [];
   // Кнопка открывает steam://rungame с кодом отряда — у зрителя не должно
   // быть установлено это приложение, достаточно Destiny 2 в Steam.
+  // Она не зависит от переключателя обычных кнопок.
   if (config.joinButton !== false && joinUrl) {
     list.push({ label: "Присоединиться", url: joinUrl });
   }
-  if (config.profileUrl) list.push({ label: "Профиль стража", url: config.profileUrl });
-  else list.push({ label: "Bungie.net", url: LINK_BUNGIE });
-  if (list.length < 2) list.push({ label: "Destiny 2 в Steam", url: LINK_STEAM });
-  return list.slice(0, 2);
+  if (config.buttons) {
+    if (config.profileUrl) list.push({ label: "Профиль стража", url: config.profileUrl });
+    else list.push({ label: "Bungie.net", url: LINK_BUNGIE });
+    if (list.length < 2) list.push({ label: "Destiny 2 в Steam", url: LINK_STEAM });
+  }
+  return list.length ? list.slice(0, 2) : undefined;
 }
 
 /** Discord ждёт метку времени в миллисекундах; защищаемся от мусорных дат. */
