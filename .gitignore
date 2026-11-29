@@ -1,5 +1,6 @@
 node_modules/
 config.json
+src/bundled-defaults.json
 data/
 dist/
 *.log

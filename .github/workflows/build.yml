@@ -23,6 +23,18 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Bundled keys
+        shell: pwsh
+        run: |
+          @{
+            bungieApiKey = '${{ secrets.D2RP_BUNGIE_API_KEY }}'
+            oauth = @{
+              clientId = '${{ secrets.D2RP_OAUTH_CLIENT_ID }}'
+              clientSecret = '${{ secrets.D2RP_OAUTH_CLIENT_SECRET }}'
+              redirectUrl = 'https://127.0.0.1:7778/callback'
+            }
+          } | ConvertTo-Json | Set-Content -Path src/bundled-defaults.json -Encoding utf8
+
       - name: Build installer
         run: npx electron-builder --win nsis --publish never
 

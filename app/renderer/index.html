@@ -125,18 +125,8 @@
               <div class="panel">
                 <div class="panel-head">
                   <h2>Bungie</h2>
-                  <span class="panel-sub">ключ API нужен всегда, вход — по желанию</span>
+                  <span class="panel-sub">вход в аккаунт — ключи уже настроены</span>
                 </div>
-
-                <label class="field">
-                  <span>API Key</span>
-                  <input id="in-api-key" placeholder="32 символа из bungie.net → Applications" />
-                  <small>
-                    bungie.net → Applications → Create New App. Ключ, client_id и secret
-                    должны быть из одного приложения.
-                    <a href="#" data-open="https://www.bungie.net/en/Application">Открыть портал</a>
-                  </small>
-                </label>
 
                 <div class="auth-box">
                   <div class="auth-head">
@@ -145,25 +135,6 @@
                       <div class="auth-sub" id="auth-sub">OAuth-токен обновляется автоматически</div>
                     </div>
                     <span class="badge" id="auth-badge">не подключено</span>
-                  </div>
-
-                  <div id="auth-fields" class="auth-fields">
-                    <label class="field compact">
-                      <span>OAuth client_id</span>
-                      <input id="in-oauth-id" placeholder="из приложения Bungie" />
-                    </label>
-                    <label class="field compact">
-                      <span>OAuth client_secret</span>
-                      <input id="in-oauth-secret" type="password" placeholder="секрет приложения" />
-                    </label>
-                    <label class="field compact">
-                      <span>Redirect URL</span>
-                      <input id="in-oauth-redirect" placeholder="https://127.0.0.1:7778/callback" />
-                      <small>
-                        Должен совпадать с порталом символ в символ.
-                        <a href="#" id="copy-redirect">Скопировать</a>
-                      </small>
-                    </label>
                   </div>
 
                   <div class="row">
@@ -184,6 +155,15 @@
                   </div>
                 </div>
 
+                <label class="field port-field">
+                  <span>Порт для входа</span>
+                  <input id="in-oauth-redirect" placeholder="https://127.0.0.1:7778/callback" />
+                  <small>
+                    Меняется, только если порт занят. Должен совпадать с Redirect URL в приложении
+                    Bungie. <a href="#" id="copy-redirect">Скопировать</a>
+                  </small>
+                </label>
+
                 <div class="divider"><span>или без входа</span></div>
 
                 <label class="field">
@@ -191,6 +171,31 @@
                   <input id="in-guardian" placeholder="Guardian#1234" />
                   <small>Публичный профиль на bungie.net: Settings → Privacy → Public.</small>
                 </label>
+
+                <div class="advanced">
+                  <button class="link" id="btn-advanced">Свои ключи Bungie</button>
+                  <div class="advanced-body hidden" id="advanced-body">
+                    <p class="muted">
+                      Нужны, только если вы используете своё приложение Bungie вместо встроенного.
+                    </p>
+                    <label class="field compact">
+                      <span>API Key</span>
+                      <input id="in-api-key" placeholder="32 символа из bungie.net → Applications" />
+                    </label>
+                    <label class="field compact">
+                      <span>OAuth client_id</span>
+                      <input id="in-oauth-id" placeholder="из приложения Bungie" />
+                    </label>
+                    <label class="field compact">
+                      <span>OAuth client_secret</span>
+                      <input id="in-oauth-secret" type="password" placeholder="секрет приложения" />
+                    </label>
+                    <p class="muted">
+                      Ключ, client_id и secret должны быть из одного приложения.
+                      <a href="#" data-open="https://www.bungie.net/en/Application">Открыть портал</a>
+                    </p>
+                  </div>
+                </div>
               </div>
 
               <div class="panel">

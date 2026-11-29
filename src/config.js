@@ -16,6 +16,18 @@ const BASE_DIR = process.env.D2RP_DATA_DIR || ROOT;
 export const CONFIG_PATH = path.join(BASE_DIR, "config.json");
 export const DATA_DIR = path.join(BASE_DIR, "data");
 
+/**
+ * Ключи, вшитые в сборку: пользователю не нужно ничего настраивать.
+ * Файл не коммитится (см. .gitignore) и генерируется из секретов CI.
+ */
+function readBundledDefaults() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(ROOT, "src", "bundled-defaults.json"), "utf8").replace(/^\uFEFF/, ""));
+  } catch {
+    return {};
+  }
+}
+
 export const DEFAULTS = {
   // Discord application id — вшит наш, менять не обязательно
   discordClientId: "1576355386972180692",
@@ -66,6 +78,7 @@ export class ConfigError extends Error {
 }
 
 export function loadConfig({ tolerateMissing = false } = {}) {
+  const bundled = readBundledDefaults();
   let fileConfig = {};
   if (fs.existsSync(CONFIG_PATH)) {
     try {
@@ -81,8 +94,8 @@ export function loadConfig({ tolerateMissing = false } = {}) {
     ]);
   }
 
-  const config = { ...DEFAULTS, ...fileConfig };
-  config.oauth = { ...DEFAULTS.oauth, ...(fileConfig.oauth ?? {}) };
+  const config = { ...DEFAULTS, ...bundled, ...fileConfig };
+  config.oauth = { ...DEFAULTS.oauth, ...(bundled.oauth ?? {}), ...(fileConfig.oauth ?? {}) };
   for (const [key, envName] of Object.entries(ENV)) {
     if (process.env[envName]) config[key] = process.env[envName];
   }

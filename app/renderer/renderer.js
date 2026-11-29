@@ -87,6 +87,12 @@ function fillForm(c) {
   $("in-profile-url").value = c.profileUrl ?? "";
   $("btn-save").disabled = true;
   $("save-state").textContent = "Изменения сохраняются в config.json";
+
+  // Если ключи не вшиты (сборка без секретов) — сразу показываем поля для своих.
+  if (!c.bungieApiKey) {
+    $("advanced-body").classList.remove("hidden");
+    $("btn-advanced").textContent = "Скрыть свои ключи";
+  }
 }
 
 function collectForm() {
@@ -280,6 +286,15 @@ $("btn-logout").addEventListener("click", (event) => {
 $("btn-manual-code").addEventListener("click", (event) => {
   event.preventDefault();
   $("manual-code").classList.toggle("hidden");
+});
+
+const advancedButton = $("btn-advanced");
+advancedButton.addEventListener("click", (event) => {
+  event.preventDefault();
+  $("advanced-body").classList.toggle("hidden");
+  advancedButton.textContent = $("advanced-body").classList.contains("hidden")
+    ? "Свои ключи Bungie"
+    : "Скрыть свои ключи";
 });
 
 $("btn-submit-code").addEventListener("click", (event) => {

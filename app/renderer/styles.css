@@ -775,6 +775,27 @@ code {
   font-size: 11.5px;
 }
 
+.port-field {
+  margin-top: 16px;
+}
+
+.advanced {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.advanced-body {
+  margin-top: 12px;
+  display: grid;
+  gap: 12px;
+}
+
+.advanced-body .muted {
+  margin: 0;
+  line-height: 1.55;
+}
+
 .hidden {
   display: none !important;
 }
