@@ -58,6 +58,10 @@ export const DEFAULTS = {
   profileUrl: "",
   // Запускать присутствие сразу при открытии приложения
   autoStart: true,
+  // Запускать само приложение при входе в Windows
+  launchAtLogin: false,
+  // Закрытие окна сворачивает приложение в трей, а не завершает его
+  closeToTray: true,
   // Красивая живая карточка в консоли
   showCard: true,
   verbose: false,
@@ -107,6 +111,8 @@ export function loadConfig({ tolerateMissing = false } = {}) {
   config.buttons = config.buttons !== false;
   config.showCard = config.showCard !== false;
   config.autoStart = config.autoStart !== false;
+  config.launchAtLogin = config.launchAtLogin === true;
+  config.closeToTray = config.closeToTray !== false;
 
   if (!tolerateMissing) validateConfig(config);
   return config;

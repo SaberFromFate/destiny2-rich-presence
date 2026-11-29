@@ -13,7 +13,6 @@ const logLines = [];
 function setTab(name) {
   document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("active", s.id === `tab-${name}`));
-  if (name === "settings") loadAssetsStatus();
 }
 
 document.querySelectorAll(".nav-item").forEach((button) => {
@@ -72,7 +71,6 @@ async function loadConfig() {
 }
 
 function fillForm(c) {
-  $("in-client-id").value = c.discordClientId ?? "";
   $("in-api-key").value = c.bungieApiKey ?? "";
   $("in-oauth-id").value = c.oauth?.clientId ?? "";
   $("in-oauth-secret").value = c.oauth?.clientSecret ?? "";
@@ -83,6 +81,8 @@ function fillForm(c) {
   $("in-offline").checked = c.showWhenOffline !== false;
   $("in-buttons").checked = c.buttons !== false;
   $("in-autostart").checked = c.autoStart !== false;
+  $("in-launch-at-login").checked = c.launchAtLogin === true;
+  $("in-close-to-tray").checked = c.closeToTray !== false;
   $("in-offline-details").value = c.offlineDetails ?? "";
   $("in-profile-url").value = c.profileUrl ?? "";
   $("btn-save").disabled = true;
@@ -97,7 +97,6 @@ function fillForm(c) {
 
 function collectForm() {
   return {
-    discordClientId: $("in-client-id").value.trim(),
     bungieApiKey: $("in-api-key").value.trim(),
     bungieName: $("in-guardian").value.trim(),
     oauth: {
@@ -110,6 +109,8 @@ function collectForm() {
     showWhenOffline: $("in-offline").checked,
     buttons: $("in-buttons").checked,
     autoStart: $("in-autostart").checked,
+    launchAtLogin: $("in-launch-at-login").checked,
+    closeToTray: $("in-close-to-tray").checked,
     offlineDetails: $("in-offline-details").value.trim(),
     profileUrl: $("in-profile-url").value.trim(),
   };
@@ -146,47 +147,6 @@ $("btn-save").addEventListener("click", async () => {
 });
 
 $("btn-open-data").addEventListener("click", () => bridge.openData());
-
-/* ---------------- арт для Discord ---------------- */
-
-async function loadAssetsStatus() {
-  try {
-    const status = await bridge.assetsStatus();
-    const badge = $("assets-badge");
-    if (status.known) {
-      badge.textContent = `${status.loaded} из ${status.total}`;
-      badge.className = status.loaded >= status.total ? "badge ok" : "badge";
-      $("assets-status").textContent =
-        status.loaded >= status.total
-          ? "Все картинки на месте — арт показывается в карточке."
-          : `Загружено ${status.loaded} из ${status.total}. Остальные добавьте в портале.`;
-    } else {
-      badge.textContent = `пак: ${status.total}`;
-      badge.className = "badge";
-      $("assets-status").textContent = "Не удалось получить список ассетов Discord.";
-    }
-  } catch {
-    $("assets-status").textContent = "Не удалось проверить ассеты.";
-  }
-}
-
-$("btn-upload-assets").addEventListener("click", () => bridge.openAssetsPortal());
-$("btn-assets-folder").addEventListener("click", async () => {
-  const result = await bridge.openAssetsFolder();
-  if (result?.error) toast(result.error, "error");
-});
-
-// Вернулись из браузера после загрузки — сразу проверяем.
-window.addEventListener("focus", () => {
-  if ($("tab-settings").classList.contains("active")) loadAssetsStatus();
-});
-
-$("btn-test-discord").addEventListener("click", async () => {
-  $("discord-test-result").textContent = "проверяю…";
-  const result = await bridge.testDiscord();
-  $("discord-test-result").textContent = result.ok ? "Discord отвечает" : result.error;
-  $("discord-test-result").style.color = result.ok ? "var(--green)" : "var(--red)";
-});
 
 document.querySelectorAll("[data-open]").forEach((link) => {
   link.addEventListener("click", (event) => {
@@ -452,6 +412,5 @@ loadConfig()
     state = await bridge.getState();
     render();
     addLog("Приложение запущено.");
-    loadAssetsStatus();
   })
   .catch((error) => toast(error.message, "error"));

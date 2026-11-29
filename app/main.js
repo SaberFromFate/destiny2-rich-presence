@@ -2,13 +2,12 @@
  * Electron-оболочка: нативное окно, IPC и жизненный цикл присутствия.
  * Вся бизнес-логика — в src/service.js, здесь только окно и мост к нему.
  */
-import { app, BrowserWindow, ipcMain, safeStorage, shell } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, safeStorage, shell, Tray } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONFIG_PATH, DATA_DIR, DEFAULTS, loadConfig, saveConfig, validateConfig } from "../src/config.js";
 import { PresenceService } from "../src/service.js";
-import { DiscordAssets } from "../src/discord-assets.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -19,20 +18,11 @@ const screenshotPath = screenshotArg ? screenshotArg.split("=")[1] : null;
 const startTab = tabArg ? tabArg.split("=")[1] : "overview";
 
 let win = null;
+let tray = null;
 let service = null;
 let config = null;
-let assetProbe = null;
-
-/** Папка с картинками для Discord: в сборке вынесена рядом с resources. */
-function packDir() {
-  if (!app.isPackaged) {
-    // Готовые к загрузке квадраты важнее исходников.
-    const upload = path.join(ROOT, "assets", "discord-upload");
-    if (fs.existsSync(upload)) return upload;
-    return path.join(ROOT, "assets", "discord");
-  }
-  return path.join(process.resourcesPath, "assets-discord");
-}
+let isQuitting = false;
+let trayHintShown = false;
 
 const codec = {
   // Токен лежит в профиле пользователя обычным JSON: файл читают и окно, и консоль.
@@ -69,7 +59,6 @@ function readConfig() {
 function publicConfig() {
   const c = readConfig();
   return {
-    discordClientId: c.discordClientId,
     bungieApiKey: c.bungieApiKey,
     bungieName: c.bungieName,
     oauth: c.oauth,
@@ -80,6 +69,8 @@ function publicConfig() {
     offlineState: c.offlineState,
     buttons: c.buttons,
     autoStart: c.autoStart,
+    launchAtLogin: c.launchAtLogin,
+    closeToTray: c.closeToTray,
     profileUrl: c.profileUrl,
   };
 }
@@ -92,6 +83,7 @@ function createService() {
   service.on("state", (state) => {
     console.log(`[state] ${state.phase} running=${state.running} snapshot=${state.snapshot?.status ?? "—"} error=${state.error ?? "—"}`);
     send("state", state);
+    updateTrayMenu();
   });
   service.on("log", (message) => {
     console.log("[log]", message);
@@ -102,6 +94,86 @@ function createService() {
 
 function send(channel, payload) {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
+
+/* ---------------- трей ---------------- */
+
+function showWindow() {
+  if (!win || win.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+}
+
+function createTray() {
+  if (tray) return;
+  const icon = nativeImage
+    .createFromPath(path.join(__dirname, "assets", "icon.png"))
+    .resize({ width: 16, height: 16 });
+  tray = new Tray(icon);
+  tray.on("click", showWindow);
+  tray.on("double-click", showWindow);
+  updateTrayMenu();
+}
+
+function updateTrayMenu() {
+  if (!tray || tray.isDestroyed()) return;
+  const running = Boolean(service?.state?.running);
+  tray.setToolTip(
+    running ? "Destiny 2 Rich Presence · в эфире" : "Destiny 2 Rich Presence · остановлено",
+  );
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: "Открыть", click: showWindow },
+      { type: "separator" },
+      {
+        label: running ? "Остановить присутствие" : "Запустить присутствие",
+        click: async () => {
+          try {
+            if (running) {
+              await service?.stop();
+            } else {
+              if (!service) createService();
+              await service.start();
+            }
+          } catch (error) {
+            send("log", error.message);
+          }
+        },
+      },
+      { type: "separator" },
+      {
+        label: "Выход",
+        click: async () => {
+          isQuitting = true;
+          try {
+            await service?.stop();
+          } catch {
+            /* выходим */
+          }
+          app.quit();
+        },
+      },
+    ]),
+  );
+}
+
+/** Автозапуск при входе в Windows: регистрируем исполняемый файл приложения. */
+function applyLaunchAtLogin(enabled) {
+  if (process.platform !== "win32") return;
+  try {
+    app.setLoginItemSettings({
+      openAtLogin: Boolean(enabled),
+      path: process.execPath,
+      // В режиме разработки запускаем не electron.exe, а папку проекта.
+      args: app.isPackaged ? [] : [ROOT],
+    });
+  } catch (error) {
+    console.log("[autostart]", error.message);
+  }
 }
 
 function createWindow() {
@@ -201,6 +273,25 @@ function createWindow() {
     });
   }
 
+  win.on("close", (event) => {
+    if (isQuitting || readConfig().closeToTray === false) return;
+    // Присутствие продолжает работать, окно просто прячется в трей.
+    event.preventDefault();
+    win.hide();
+    if (!trayHintShown) {
+      trayHintShown = true;
+      try {
+        tray?.displayBalloon({
+          title: "Destiny 2 Rich Presence",
+          content: "Приложение свёрнуто в трей и продолжает обновлять статус.",
+          iconType: "info",
+        });
+      } catch {
+        /* подсказка не критична */
+      }
+    }
+  });
+
   win.on("closed", () => {
     win = null;
   });
@@ -222,7 +313,6 @@ function registerIpc() {
       const next = {
         ...current,
         ...pick(patch, [
-          "discordClientId",
           "bungieApiKey",
           "bungieName",
           "language",
@@ -232,13 +322,16 @@ function registerIpc() {
         ]),
         oauth: { ...current.oauth, ...(patch.oauth ?? {}) },
         updateIntervalSec: Number(patch.updateIntervalSec ?? current.updateIntervalSec) || 25,
-        showWhenOffline: patch.showWhenOffline !== false,
-        buttons: patch.buttons !== false,
-        autoStart: patch.autoStart !== false,
+        showWhenOffline: patch.showWhenOffline ?? current.showWhenOffline,
+        buttons: patch.buttons ?? current.buttons,
+        autoStart: patch.autoStart ?? current.autoStart,
+        launchAtLogin: patch.launchAtLogin ?? current.launchAtLogin,
+        closeToTray: patch.closeToTray ?? current.closeToTray,
       };
       validateConfig(next);
       config = next;
       saveConfig(config);
+      if (next.launchAtLogin !== current.launchAtLogin) applyLaunchAtLogin(next.launchAtLogin);
 
       const wasRunning = Boolean(service?.state?.running);
       if (wasRunning) {
@@ -275,15 +368,6 @@ function registerIpc() {
 
   ipcMain.handle("presence:state", () => service?.getState() ?? null);
 
-  ipcMain.handle("discord:test", async () => {
-    try {
-      if (!service) createService();
-      return await service.testDiscord();
-    } catch (error) {
-      return { ok: false, error: error.message };
-    }
-  });
-
   ipcMain.handle("auth:login", async () => {
     try {
       if (!service) createService();
@@ -319,34 +403,6 @@ function registerIpc() {
     return { ok: true };
   });
 
-  ipcMain.handle("assets:status", async () => {
-    const cfg = readConfig();
-    if (!assetProbe || assetProbe.clientId !== cfg.discordClientId) {
-      assetProbe = new DiscordAssets(cfg.discordClientId);
-    }
-    await assetProbe.refresh({ force: true });
-    return {
-      loaded: assetProbe.loaded,
-      total: assetProbe.total,
-      known: assetProbe.known,
-      dir: packDir(),
-      clientId: cfg.discordClientId,
-    };
-  });
-
-  ipcMain.handle("assets:open-folder", async () => {
-    const dir = packDir();
-    const result = await shell.openPath(dir);
-    return { ok: !result, error: result || undefined, dir };
-  });
-
-  ipcMain.handle("assets:portal", async () => {
-    const cfg = readConfig();
-    await shell.openExternal(
-      `https://discord.com/developers/applications/${cfg.discordClientId}/rich-presence/assets`,
-    );
-    return { ok: true };
-  });
 }
 
 app.whenReady().then(async () => {
@@ -357,18 +413,15 @@ app.whenReady().then(async () => {
     app.quit();
     return;
   }
-  app.on("second-instance", () => {
-    if (win) {
-      if (win.isMinimized()) win.restore();
-      win.focus();
-    }
-  });
+  app.on("second-instance", () => showWindow());
 
   migrateStoredToken();
   registerIpc();
+  createTray();
   createWindow();
 
   const cfg = readConfig();
+  applyLaunchAtLogin(cfg.launchAtLogin);
   const hasToken = fs.existsSync(path.join(DATA_DIR, "auth.json"));
   const readyToRun = Boolean(cfg.bungieApiKey) && Boolean(cfg.bungieName || hasToken);
   if (cfg.autoStart !== false && readyToRun && !process.argv.includes("--selftest")) {
@@ -380,6 +433,11 @@ app.whenReady().then(async () => {
   }
 });
 
+// Завершение сеанса Windows не должно упираться в «свернуть в трей».
+app.on("query-session-end", () => {
+  isQuitting = true;
+});
+
 app.on("window-all-closed", async () => {
   try {
     await service?.stop();
@@ -389,11 +447,17 @@ app.on("window-all-closed", async () => {
 });
 
 app.on("before-quit", async () => {
+  isQuitting = true;
   try {
     await service?.stop();
   } catch {
     /* выходим */
   }
+});
+
+app.on("will-quit", () => {
+  if (tray && !tray.isDestroyed()) tray.destroy();
+  tray = null;
 });
 
 /** Токен из ранних сборок был зашифрован DPAPI — пересохраняем в общий формат. */

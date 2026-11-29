@@ -12,11 +12,13 @@
     await wait(600);
 
     const config = await window.api.getConfig();
-    check("конфиг читается", Boolean(config?.config?.discordClientId), config?.config?.discordClientId);
+    check("конфиг читается", Boolean(config?.config), config?.paths?.config);
     check("ключ Bungie на месте", Boolean(config?.config?.bungieApiKey));
 
-    check("поле Application ID заполнено", $("in-client-id").value.length >= 17, $("in-client-id").value);
     check("вкладок три", document.querySelectorAll(".nav-item").length === 3);
+    check("настройки Discord убраны", !$("in-client-id") && !$("btn-test-discord"));
+    check("пункт автозапуска есть", Boolean($("in-launch-at-login")));
+    check("пункт трея есть", Boolean($("in-close-to-tray")));
 
     // переключение вкладок
     document.querySelector('[data-tab="settings"]').click();
@@ -29,10 +31,6 @@
     // сохранение настроек
     const saved = await window.api.saveConfig({ updateIntervalSec: 25 });
     check("настройки сохраняются", saved.ok, saved.error ?? "");
-
-    // Discord
-    const discord = await window.api.testDiscord();
-    check("Discord отвечает", discord.ok, discord.error ?? "");
 
     // запуск присутствия
     const started = await window.api.start();

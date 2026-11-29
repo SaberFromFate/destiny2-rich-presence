@@ -89,41 +89,6 @@
               <div class="settings">
               <div class="panel">
                 <div class="panel-head">
-                  <h2>Discord</h2>
-                  <span class="panel-sub">приложение, от имени которого показывается статус</span>
-                </div>
-                <label class="field">
-                  <span>Application ID</span>
-                  <input id="in-client-id" inputmode="numeric" placeholder="1576355386972180692" />
-                  <small>Уже вписан. Меняйте, только если используете своё приложение.</small>
-                </label>
-                <div class="row">
-                  <button class="ghost" id="btn-test-discord">Проверить связь</button>
-                  <span class="muted" id="discord-test-result"></span>
-                </div>
-
-                <div class="assets-box">
-                  <div class="auth-head">
-                    <div>
-                      <div class="auth-title">Картинка в карточке</div>
-                      <div class="auth-sub" id="assets-status">Проверяю загруженные арты…</div>
-                    </div>
-                    <span class="badge" id="assets-badge">—</span>
-                  </div>
-                  <div class="row">
-                    <button class="ghost" id="btn-upload-assets">Открыть портал Discord</button>
-                    <button class="ghost" id="btn-assets-folder">Папка с артами</button>
-                  </div>
-                  <p class="muted assets-hint">
-                    Discord не рисует внешние ссылки в Rich Presence, поэтому картинки один раз
-                    загружаются в Art Assets приложения. Имя файла = ключ ассета, приложение
-                    подхватит их само.
-                  </p>
-                </div>
-              </div>
-
-              <div class="panel">
-                <div class="panel-head">
                   <h2>Bungie</h2>
                   <span class="panel-sub">вход в аккаунт — ключи уже настроены</span>
                 </div>
@@ -238,11 +203,6 @@
                   <span class="track"></span>
                   <span>Кнопки Bungie.net и Steam</span>
                 </label>
-                <label class="toggle">
-                  <input type="checkbox" id="in-autostart" />
-                  <span class="track"></span>
-                  <span>Запускать присутствие вместе с приложением</span>
-                </label>
 
                 <div class="grid-2">
                   <label class="field compact">
@@ -254,6 +214,34 @@
                     <input id="in-profile-url" placeholder="https://www.bungie.net/..." />
                   </label>
                 </div>
+              </div>
+
+              <div class="panel">
+                <div class="panel-head">
+                  <h2>Запуск и трей</h2>
+                  <span class="panel-sub">как приложение ведёт себя при старте и закрытии</span>
+                </div>
+
+                <label class="toggle">
+                  <input type="checkbox" id="in-launch-at-login" />
+                  <span class="track"></span>
+                  <span>Запускать при входе в Windows</span>
+                </label>
+                <label class="toggle">
+                  <input type="checkbox" id="in-close-to-tray" />
+                  <span class="track"></span>
+                  <span>Сворачивать в трей при закрытии окна</span>
+                </label>
+                <label class="toggle">
+                  <input type="checkbox" id="in-autostart" />
+                  <span class="track"></span>
+                  <span>Включать присутствие при запуске приложения</span>
+                </label>
+
+                <p class="muted">
+                  Пока окно свёрнуто в трей, статус продолжает обновляться. Открыть окно или
+                  выйти полностью можно через меню значка в трее.
+                </p>
               </div>
 
               </div>
