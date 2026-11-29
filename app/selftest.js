@@ -19,6 +19,7 @@
     check("настройки Discord убраны", !$("in-client-id") && !$("btn-test-discord"));
     check("пункт автозапуска есть", Boolean($("in-launch-at-login")));
     check("пункт трея есть", Boolean($("in-close-to-tray")));
+    check("пункт «Присоединиться» есть", Boolean($("in-join-button")));
     check("статус «вне игры» убран", !$("in-offline"));
 
     // переключение вкладок

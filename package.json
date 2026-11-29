@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "@xhayper/discord-rpc": "^1.5.1",
+    "koffi": "^3.3.8",
     "selfsigned": "^5.5.0"
   },
   "devDependencies": {
@@ -53,6 +54,10 @@
       }
     ],
     "asar": true,
+    "asarUnpack": [
+      "node_modules/koffi/**",
+      "node_modules/@koromix/**"
+    ],
     "win": {
       "target": [
         {

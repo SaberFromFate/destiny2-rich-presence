@@ -79,6 +79,7 @@ function fillForm(c) {
   $("in-interval").value = c.updateIntervalSec ?? 25;
   $("in-language").value = c.language ?? "ru";
   $("in-buttons").checked = c.buttons !== false;
+  $("in-join-button").checked = c.joinButton !== false;
   $("in-autostart").checked = c.autoStart !== false;
   $("in-launch-at-login").checked = c.launchAtLogin === true;
   $("in-close-to-tray").checked = c.closeToTray !== false;
@@ -105,6 +106,7 @@ function collectForm() {
     updateIntervalSec: Number($("in-interval").value) || 25,
     language: $("in-language").value,
     buttons: $("in-buttons").checked,
+    joinButton: $("in-join-button").checked,
     autoStart: $("in-autostart").checked,
     launchAtLogin: $("in-launch-at-login").checked,
     closeToTray: $("in-close-to-tray").checked,

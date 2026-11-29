@@ -10,6 +10,7 @@ import { getSnapshot } from "./destiny.js";
 import { ORBIT_ART, buildPresence } from "./presence.js";
 import { DiscordAssets } from "./discord-assets.js";
 import { Rpc } from "./rpc.js";
+import { SteamLink } from "./steam.js";
 
 export class PresenceService extends EventEmitter {
   /**
@@ -29,6 +30,7 @@ export class PresenceService extends EventEmitter {
     this.defs = new Definitions(this.bungie, { log: (message) => this.log(message) });
     this.discordAssets = new DiscordAssets(config.discordClientId);
     this.rpc = new Rpc({ clientId: config.discordClientId, log: (m) => this.log(m) });
+    this.steam = new SteamLink({ log: (message) => this.log(message) });
     this.sessionStart = Date.now();
     this.timer = null;
     this.stopping = false;
@@ -113,6 +115,9 @@ export class PresenceService extends EventEmitter {
         }
       }
 
+      // Ссылка Steam нужна только для кнопки; её отсутствие не мешает статусу.
+      if (this.config.joinButton !== false) this.steam.joinUrl();
+
       this.#push({ phase: "running" });
       await this.tick();
     } catch (error) {
@@ -135,6 +140,7 @@ export class PresenceService extends EventEmitter {
       await this.rpc.destroy();
     }
     this.defs.flush();
+    this.steam.stop();
     this.#push({
       phase: "idle",
       running: false,
@@ -207,6 +213,7 @@ export class PresenceService extends EventEmitter {
 
   async tick() {
     if (this.stopping || !this.state.running) return;
+    const tickStarted = Date.now();
 
     if (this.connectRpc && !this.rpc.ready && !this.rpc.closing) {
       try {
@@ -233,9 +240,11 @@ export class PresenceService extends EventEmitter {
         status: snapshot.status,
       });
 
+      const joinUrl = this.config.joinButton !== false ? this.steam.joinUrl() : null;
       const presence = buildPresence(snapshot, this.config, {
         sessionStart: this.sessionStart,
         artKey,
+        joinUrl,
       });
 
       const wasShowing = Boolean(this.state.presence);
@@ -261,7 +270,12 @@ export class PresenceService extends EventEmitter {
 
     if (this.stopping || !this.state.running) return;
 
-    const delay = (this.state.error ? Math.min(15, this.config.updateIntervalSec) : this.config.updateIntervalSec) * 1000;
+    // Держим фиксированный период: время запроса вычитается из паузы,
+    // иначе реальный шаг становится «интервал + длительность запроса».
+    const interval = this.state.error
+      ? Math.max(15, this.config.updateIntervalSec)
+      : this.config.updateIntervalSec;
+    const delay = Math.max(1000, interval * 1000 - (Date.now() - tickStarted));
     this.#push({ nextUpdateAt: Date.now() + delay });
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.tick().catch(() => {}), delay);

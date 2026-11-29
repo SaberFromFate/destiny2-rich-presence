@@ -50,6 +50,8 @@ export const DEFAULTS = {
   updateIntervalSec: 25,
   // Кнопки под присутствием (Bungie.net и Steam)
   buttons: true,
+  // Кнопка «Присоединиться» через Steam (если игра запущена и найден connect-код)
+  joinButton: true,
   // Необязательная ссылка на свой профиль для первой кнопки
   profileUrl: "",
   // Запускать присутствие сразу при открытии приложения
@@ -101,9 +103,11 @@ export function loadConfig({ tolerateMissing = false } = {}) {
   }
 
   config.updateIntervalSec = Number(config.updateIntervalSec) || DEFAULTS.updateIntervalSec;
-  config.updateIntervalSec = Math.min(300, Math.max(15, config.updateIntervalSec));
+  // 5 секунд — нижняя граница: Discord принимает до 5 обновлений за 20 секунд.
+  config.updateIntervalSec = Math.min(300, Math.max(5, config.updateIntervalSec));
   config.membershipType = Number(config.membershipType) || 0;
   config.buttons = config.buttons !== false;
+  config.joinButton = config.joinButton !== false;
   config.showCard = config.showCard !== false;
   config.autoStart = config.autoStart !== false;
   config.launchAtLogin = config.launchAtLogin === true;

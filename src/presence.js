@@ -27,7 +27,7 @@ export { ORBIT_ART };
  * @returns {object|null} активность для setActivity() или null (очистить)
  */
 export function buildPresence(snapshot, config, runtime = {}) {
-  const { sessionStart, artKey } = runtime;
+  const { sessionStart, artKey, joinUrl } = runtime;
   // Игрок вышел из Destiny 2 — присутствие снимается полностью, а не «Вне игры».
   if (!snapshot || snapshot.status === "offline" || !snapshot.guardian) return null;
 
@@ -49,7 +49,7 @@ export function buildPresence(snapshot, config, runtime = {}) {
         smallText: subclass?.name,
       }),
       detailsUrl: config.profileUrl || undefined,
-      buttons: buttons(config),
+      buttons: buttons(config, joinUrl),
       instance: false,
     };
   }
@@ -75,7 +75,7 @@ export function buildPresence(snapshot, config, runtime = {}) {
       smallText: subclass?.name || guardian.className,
     }),
     detailsUrl: config.profileUrl || undefined,
-    buttons: buttons(config),
+    buttons: buttons(config, joinUrl),
     instance: true,
   };
 }
@@ -94,11 +94,16 @@ function assets({ large, largeText, small, smallText }) {
   return out;
 }
 
-function buttons(config) {
+function buttons(config, joinUrl) {
   if (!config.buttons) return undefined;
   const list = [];
+  // Кнопка открывает steam://rungame с кодом отряда — у зрителя не должно
+  // быть установлено это приложение, достаточно Destiny 2 в Steam.
+  if (config.joinButton !== false && joinUrl) {
+    list.push({ label: "Присоединиться", url: joinUrl });
+  }
   if (config.profileUrl) list.push({ label: "Профиль стража", url: config.profileUrl });
-  list.push({ label: "Bungie.net", url: LINK_BUNGIE });
+  else list.push({ label: "Bungie.net", url: LINK_BUNGIE });
   if (list.length < 2) list.push({ label: "Destiny 2 в Steam", url: LINK_STEAM });
   return list.slice(0, 2);
 }
