@@ -15,6 +15,9 @@ contextBridge.exposeInMainWorld("api", {
   logout: () => ipcRenderer.invoke("auth:logout"),
   openExternal: (url) => ipcRenderer.invoke("app:open-external", url),
   openData: () => ipcRenderer.invoke("app:open-data"),
+  assetsStatus: () => ipcRenderer.invoke("assets:status"),
+  openAssetsFolder: () => ipcRenderer.invoke("assets:open-folder"),
+  openAssetsPortal: () => ipcRenderer.invoke("assets:portal"),
   onState: (handler) => {
     const listener = (_event, state) => handler(state);
     ipcRenderer.on("state", listener);

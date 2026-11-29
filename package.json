@@ -46,6 +46,12 @@
       "!**/*.map",
       "!**/*.md"
     ],
+    "extraResources": [
+      {
+        "from": "assets/discord",
+        "to": "assets-discord"
+      }
+    ],
     "asar": true,
     "win": {
       "target": [

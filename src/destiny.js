@@ -92,6 +92,7 @@ export async function getSnapshot({ bungie, defs, membership }) {
     hash: activityHash,
     name: def?.name || "Неизвестная активность",
     typeName: typeDef?.name || "",
+    typeHash: def?.activityTypeHash ?? 0,
     image: bungieImage(def?.pgcrImage) || snapshot.guardian.emblemBackground,
     icon: bungieImage(def?.icon),
     modeType: activityData.currentActivityModeType ?? 0,

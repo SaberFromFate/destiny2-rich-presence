@@ -15,6 +15,7 @@ const LINK_STEAM = "https://store.steampowered.com/app/1085660/Destiny_2/";
  * кадрируется в пустую середину, поэтому берём качественный ключевой арт.
  */
 const ORBIT_ART = "https://cdn.cloudflare.steamstatic.com/steam/apps/1085660/library_hero.jpg";
+export { ORBIT_ART };
 
 /**
  * @param {object|null} snapshot результат getSnapshot()
@@ -22,10 +23,11 @@ const ORBIT_ART = "https://cdn.cloudflare.steamstatic.com/steam/apps/1085660/lib
  * @param {{ sessionStart: number }} runtime
  * @returns {object|null} активность для setActivity() или null (очистить)
  */
-export function buildPresence(snapshot, config, runtime) {
+export function buildPresence(snapshot, config, runtime = {}) {
+  const { sessionStart, artKey } = runtime;
   if (!snapshot || snapshot.status === "offline" || !snapshot.guardian) {
     if (!config.showWhenOffline) return null;
-    return offlinePresence(config, snapshot?.guardian);
+    return offlinePresence(config, snapshot?.guardian, artKey);
   }
 
   const { guardian, subclass, activity } = snapshot;
@@ -37,9 +39,10 @@ export function buildPresence(snapshot, config, runtime) {
       details: truncate("На орбите", 128),
       state: truncate(subclassLine || guardian.className, 128),
       assets: assets({
-        large: config.orbitImage || ORBIT_ART,
+        large: artKey || config.orbitImage || ORBIT_ART,
         largeText: `${guardian.className} · Destiny 2`,
-        small: subclass?.icon,
+        // Иконку подкласса шлём только ссылкой: загруженного ассета для неё нет.
+        small: artKey ? undefined : subclass?.icon,
         smallText: subclass?.name,
       }),
       detailsUrl: config.profileUrl || undefined,
@@ -48,15 +51,15 @@ export function buildPresence(snapshot, config, runtime) {
     };
   }
 
-  const startedAt = normalizeTimestamp(activity?.startedAt, runtime.sessionStart);
+  const startedAt = normalizeTimestamp(activity?.startedAt, sessionStart);
   return {
     details: truncate(activity?.name || "В игре", 128),
     state: truncate(subclassLine || guardian.className, 128),
     startTimestamp: startedAt,
     assets: assets({
-      large: activity?.image || config.orbitImage || ORBIT_ART,
+      large: artKey || activity?.image || config.orbitImage || ORBIT_ART,
       largeText: [activity?.typeName, "Destiny 2"].filter(Boolean).join(" · "),
-      small: subclass?.icon || guardian.emblemPath,
+      small: artKey ? undefined : subclass?.icon || guardian.emblemPath,
       smallText: subclass?.name || guardian.className,
     }),
     detailsUrl: config.profileUrl || undefined,
@@ -65,8 +68,8 @@ export function buildPresence(snapshot, config, runtime) {
   };
 }
 
-function offlinePresence(config, guardian) {
-  const art = config.offlineImage || ORBIT_ART;
+function offlinePresence(config, guardian, artKey) {
+  const art = artKey || config.offlineImage || ORBIT_ART;
   return {
     details: truncate(config.offlineDetails || "Вне игры", 128),
     state: truncate(config.offlineState || "Destiny 2", 128),

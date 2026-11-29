@@ -7,7 +7,8 @@ import { BungieAuth } from "./auth.js";
 import { BungieClient, BungieError } from "./bungie.js";
 import { Definitions } from "./defs.js";
 import { getSnapshot } from "./destiny.js";
-import { buildPresence } from "./presence.js";
+import { ORBIT_ART, buildPresence } from "./presence.js";
+import { DiscordAssets } from "./discord-assets.js";
 import { Rpc } from "./rpc.js";
 
 export class PresenceService extends EventEmitter {
@@ -26,6 +27,7 @@ export class PresenceService extends EventEmitter {
       auth: this.auth,
     });
     this.defs = new Definitions(this.bungie, { log: (message) => this.log(message) });
+    this.discordAssets = new DiscordAssets(config.discordClientId);
     this.rpc = new Rpc({ clientId: config.discordClientId, log: (m) => this.log(m) });
     this.sessionStart = Date.now();
     this.timer = null;
@@ -42,6 +44,7 @@ export class PresenceService extends EventEmitter {
       nextUpdateAt: 0,
       lastUpdateAt: 0,
       sessionStart: this.sessionStart,
+      previewImage: null,
       auth: this.authSummary(),
     };
   }
@@ -64,6 +67,12 @@ export class PresenceService extends EventEmitter {
 
   #push(patch = {}) {
     Object.assign(this.state, patch);
+    if (this.state.snapshot) {
+      const { activity } = this.state.snapshot;
+      this.state.previewImage = activity?.image || ORBIT_ART;
+    } else {
+      this.state.previewImage = null;
+    }
     this.state.auth = this.authSummary();
     this.state.rpcReady = Boolean(this.rpc.ready);
     this.emit("state", this.state);
@@ -84,6 +93,17 @@ export class PresenceService extends EventEmitter {
       }
 
       await this.#resolveMembership();
+
+      try {
+        await this.discordAssets.refresh();
+        if (this.discordAssets.ready) {
+          this.log(`Арт для Discord: загружено ${this.discordAssets.loaded}`);
+        } else {
+          this.log("Арт для Discord не загружен — картинка в карточке не появится.");
+        }
+      } catch {
+        /* список ассетов не критичен */
+      }
 
       if (this.connectRpc) {
         try {
@@ -203,7 +223,19 @@ export class PresenceService extends EventEmitter {
         defs: this.defs,
         membership: this.state.membership,
       });
-      const presence = buildPresence(snapshot, this.config, { sessionStart: this.sessionStart });
+
+      // Ключи ассетов могли появиться после загрузки в портал — обновляем раз в 10 минут.
+      await this.discordAssets.refresh();
+      const artKey = this.discordAssets.resolve({
+        hash: snapshot.activity?.hash,
+        typeHash: snapshot.activity?.typeHash,
+        status: snapshot.status,
+      });
+
+      const presence = buildPresence(snapshot, this.config, {
+        sessionStart: this.sessionStart,
+        artKey,
+      });
 
       if (this.connectRpc) {
         if (presence) await this.rpc.setActivity(presence);

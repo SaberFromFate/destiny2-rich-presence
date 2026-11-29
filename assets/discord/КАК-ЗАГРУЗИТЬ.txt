@@ -1,0 +1,62 @@
+Загрузка арта в Discord
+
+1. Откройте https://discord.com/developers/applications/1576355386972180692/rich-presence/assets
+2. Загрузите все файлы из этой папки (можно выделить всё и перетащить).
+3. Ключ ассета = имя файла без расширения (portal сам приводит к нижнему регистру).
+4. Перезапустите приложение — оно само увидит ассеты и начнёт их использовать.
+
+Файлов: 53
+
+type-mission.jpg  —  Mission
+type-seasonal.jpg  —  Seasonal Arena
+type-crucible.jpg  —  The Crucible
+type-empire-hunt.jpg  —  Empire Hunt
+type-story.jpg  —  Story
+type-nightfall.jpg  —  Nightfall
+type-patrol.jpg  —  Explore
+type-nightfall.jpg  —  Nightfall
+type-iron-banner.jpg  —  Iron Banner
+type-rumble.jpg  —  Rumble
+type-lost-sector.jpg  —  Lost Sector
+type-solo-ops.jpg  —  Solo Ops
+type-trials.jpg  —  Trials of Osiris
+type-nightmare-hunt.jpg  —  Nightmare Hunt
+type-gambit-prime.jpg  —  Gambit Prime
+type-raid.jpg  —  Raid
+type-seasonal.jpg  —  Seasonal Arena
+type-strike.jpg  —  Strike
+type-dungeon.jpg  —  Dungeon
+type-gambit.jpg  —  Gambit
+type-seasonal.jpg  —  Seasonal Arena
+type-the-menagerie.jpg  —  The Menagerie
+type-gambit.jpg  —  Gambit
+type-vanguard.jpg  —  Vanguard Op
+type-onslaught.jpg  —  Onslaught
+type-social.jpg  —  Social
+type-strike.jpg  —  Strike
+type-exotic-mission.jpg  —  Exotic Mission
+type-story.jpg  —  Story
+type-mayhem.jpg  —  Mayhem
+type-seasonal.jpg  —  Seasonal Arena
+type-vanguard.jpg  —  Vanguard Op
+act-crotas-end.jpg  —  Crota's End: Standard
+act-leviathan-spire-of-stars.jpg  —  Leviathan, Spire of Stars: Normal
+act-scourge-of-the-past.jpg  —  Scourge of the Past
+act-pantheon.jpg  —  Pantheon: Insurrection Prime Revolutionary: Customize
+act-featured-reprise.jpg  —  Featured Reprise: Argos: The Pantheon
+act-leviathan-eater-of-worlds.jpg  —  Leviathan, Eater of Worlds: Prestige
+act-deep-stone-crypt.jpg  —  Deep Stone Crypt
+act-salvations-edge.jpg  —  Salvation's Edge: Standard
+act-crown-of-sorrow.jpg  —  Crown of Sorrow: Normal
+act-garden-of-salvation.jpg  —  Garden of Salvation
+act-the-desert-perpetual.jpg  —  The Desert Perpetual: Standard
+act-kings-fall.jpg  —  King's Fall: Expert
+act-vow-of-the-disciple.jpg  —  Vow of the Disciple: Standard
+act-vault-of-glass.jpg  —  Vault of Glass: Challenge Mode
+act-pantheon.jpg  —  Pantheon: Calus Resplendent: Customize
+act-last-wish.jpg  —  Last Wish: Normal
+act-root-of-nightmares.jpg  —  Root of Nightmares: Standard
+act-pantheon.jpg  —  Pantheon: Morgeth Surpassing: Customize
+act-featured-encore.jpg  —  Featured Encore: Warpriest: Atraks Sovereign
+act-the-pantheon.jpg  —  The Pantheon: Oryx Exalted
+art-orbit.jpg  —  Орбита / вне игры

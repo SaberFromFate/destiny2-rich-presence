@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CONFIG_PATH, DATA_DIR, DEFAULTS, loadConfig, saveConfig, validateConfig } from "../src/config.js";
 import { PresenceService } from "../src/service.js";
+import { DiscordAssets } from "../src/discord-assets.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -20,6 +21,12 @@ const startTab = tabArg ? tabArg.split("=")[1] : "overview";
 let win = null;
 let service = null;
 let config = null;
+let assetProbe = null;
+
+/** Папка с картинками для Discord: в сборке вынесена рядом с resources. */
+function packDir() {
+  return app.isPackaged ? path.join(process.resourcesPath, "assets-discord") : path.join(ROOT, "assets", "discord");
+}
 
 const codec = {
   // Токен лежит в профиле пользователя обычным JSON: файл читают и окно, и консоль.
@@ -303,6 +310,35 @@ function registerIpc() {
 
   ipcMain.handle("app:open-data", async () => {
     await shell.openPath(DATA_DIR);
+    return { ok: true };
+  });
+
+  ipcMain.handle("assets:status", async () => {
+    const cfg = readConfig();
+    if (!assetProbe || assetProbe.clientId !== cfg.discordClientId) {
+      assetProbe = new DiscordAssets(cfg.discordClientId);
+    }
+    await assetProbe.refresh({ force: true });
+    return {
+      loaded: assetProbe.loaded,
+      total: assetProbe.total,
+      ready: assetProbe.ready,
+      dir: packDir(),
+      clientId: cfg.discordClientId,
+    };
+  });
+
+  ipcMain.handle("assets:open-folder", async () => {
+    const dir = packDir();
+    const result = await shell.openPath(dir);
+    return { ok: !result, error: result || undefined, dir };
+  });
+
+  ipcMain.handle("assets:portal", async () => {
+    const cfg = readConfig();
+    await shell.openExternal(
+      `https://discord.com/developers/applications/${cfg.discordClientId}/rich-presence/assets`,
+    );
     return { ok: true };
   });
 }

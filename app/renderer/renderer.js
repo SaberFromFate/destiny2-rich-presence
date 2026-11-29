@@ -13,6 +13,7 @@ const logLines = [];
 function setTab(name) {
   document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
   document.querySelectorAll(".tab").forEach((s) => s.classList.toggle("active", s.id === `tab-${name}`));
+  if (name === "settings") loadAssetsStatus();
 }
 
 document.querySelectorAll(".nav-item").forEach((button) => {
@@ -139,6 +140,37 @@ $("btn-save").addEventListener("click", async () => {
 });
 
 $("btn-open-data").addEventListener("click", () => bridge.openData());
+
+/* ---------------- арт для Discord ---------------- */
+
+async function loadAssetsStatus() {
+  try {
+    const status = await bridge.assetsStatus();
+    const badge = $("assets-badge");
+    if (status.ready) {
+      badge.textContent = `${status.loaded} из ${status.total}`;
+      badge.className = "badge ok";
+      $("assets-status").textContent = "Ассеты найдены — картинка появится в карточке.";
+    } else {
+      badge.textContent = "не загружено";
+      badge.className = "badge";
+      $("assets-status").textContent = "Загрузите файлы в портал — приложение подхватит их само.";
+    }
+  } catch (error) {
+    $("assets-status").textContent = "Не удалось проверить ассеты.";
+  }
+}
+
+$("btn-upload-assets").addEventListener("click", () => bridge.openAssetsPortal());
+$("btn-assets-folder").addEventListener("click", async () => {
+  const result = await bridge.openAssetsFolder();
+  if (result?.error) toast(result.error, "error");
+});
+
+// Вернулись из браузера после загрузки — сразу проверяем.
+window.addEventListener("focus", () => {
+  if ($("tab-settings").classList.contains("active")) loadAssetsStatus();
+});
 
 $("btn-test-discord").addEventListener("click", async () => {
   $("discord-test-result").textContent = "проверяю…";
@@ -322,7 +354,7 @@ function render() {
 
   $("toggle-btn").textContent = running ? "Остановить" : "Запустить";
 
-  const art = presence?.assets?.largeImageKey;
+  const art = state?.previewImage || (presence?.assets?.largeImageKey?.startsWith("http") ? presence.assets.largeImageKey : null);
   const artEl = $("card-art");
   const cardEl = $("presence-card");
   cardEl.classList.toggle("no-art", !art);
@@ -402,5 +434,6 @@ loadConfig()
     state = await bridge.getState();
     render();
     addLog("Приложение запущено.");
+    loadAssetsStatus();
   })
   .catch((error) => toast(error.message, "error"));
