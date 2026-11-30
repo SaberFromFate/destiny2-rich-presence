@@ -117,7 +117,7 @@ export class PresenceService extends EventEmitter {
       }
 
       // Ссылка Steam нужна только для кнопки; её отсутствие не мешает статусу.
-      if (this.config.joinButton !== false) this.steam.joinUrl();
+      this.steam.poll();
 
       this.#push({ phase: "running" });
       await this.tick();
@@ -226,18 +226,36 @@ export class PresenceService extends EventEmitter {
 
     try {
       if (!this.state.membership) await this.#resolveMembership();
+      const steam = this.steam.poll();
       const snapshot = await getSnapshot({
         bungie: this.bungie,
         defs: this.defs,
         membership: this.state.membership,
       });
 
-      // Bungie может ещё минуту отдавать орбиту после выхода из игры.
-      // Локальный процесс — более быстрый и надёжный признак.
-      if (!isDestinyRunning() && snapshot.status !== "offline") {
-        snapshot.status = "offline";
+      const gameRunning = isDestinyRunning();
+      if (!gameRunning) {
+        // Bungie может ещё минуту отдавать орбиту после выхода из игры.
+        // Локальный процесс — более быстрый и надёжный признак.
+        if (snapshot.status !== "offline") {
+          snapshot.status = "offline";
+          snapshot.activity = null;
+          snapshot.stage = null;
+        }
+      } else if (steam.blankConfirmed) {
+        // Steam видит запущенную игру, но статус пуст: страж на выборе
+        // персонажа (или логине/загрузке). Bungie в этот момент может
+        // отдавать активность прошлой сессии — ей верить нельзя.
+        snapshot.status = "characterSelect";
         snapshot.activity = null;
         snapshot.stage = null;
+        snapshot.fireteam = 0;
+        snapshot.maxFireteam = 0;
+      } else if (steam.inWorld && snapshot.status === "offline") {
+        // Steam уже пустил стража в мир, а Bungie ещё отдаёт 0 — показываем
+        // орбиту, пока профиль не обновится.
+        snapshot.status = "orbit";
+        snapshot.maxFireteam = 6;
       }
 
       // Ключи ассетов могли появиться после загрузки в портал — обновляем раз в 10 минут.

@@ -37,6 +37,23 @@ export function buildPresence(snapshot, config, runtime = {}) {
   const group = capacity ? `Боевая группа ${capacity}` : "";
   const stateLine = [subclass?.name, light, group].filter(Boolean).join(" · ");
 
+  if (snapshot.status === "characterSelect") {
+    return {
+      name: "Destiny 2",
+      details: truncate("Выбирает персонажа", 128),
+      state: truncate(guardian.className, 128),
+      assets: assets({
+        large: config.orbitImage || ORBIT_ART,
+        largeText: `${guardian.className} · Destiny 2`,
+        small: subclass?.icon,
+        smallText: subclass?.name,
+      }),
+      detailsUrl: config.profileUrl || undefined,
+      buttons: buttons(config),
+      instance: false,
+    };
+  }
+
   if (snapshot.status === "orbit") {
     return {
       name: "Destiny 2",

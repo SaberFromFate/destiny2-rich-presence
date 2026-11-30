@@ -29,7 +29,13 @@ const APP_ID = 1085660;
 const GAME_CHECK_MS = 3000;
 const RETRY_MS = 15_000;
 const HANDSHAKE_MS = 15_000;
-const POLL_MS = 4000;
+const POLL_MS = 3000;
+/**
+ * Пустой статус Steam — игрок ещё не в мире (выбор стража, логин, загрузка).
+ * Первый ответ после init бывает пустым из-за кэша Steam, поэтому пустому
+ * статусу верим только если он держится дольше нескольких опросов.
+ */
+const BLANK_GRACE_MS = 4000;
 
 const PROBE_SOURCE = `// Сгенерировано Destiny 2 Rich Presence. Процесс-зонд Steam API.
 const koffi = require(process.env.D2RP_KOFFI);
@@ -48,12 +54,25 @@ try {
   const presence = lib.func(
     "const char *SteamAPI_ISteamFriends_GetFriendRichPresence(void *self, uint64 steamID, const char *key)",
   );
+  const runCallbacks = lib.func("void SteamAPI_RunCallbacks()");
   const report = () => {
-    const connect = presence(friends, steamId, "connect");
-    send({ steamId: String(steamId), connect: connect || "" });
+    send({
+      steamId: String(steamId),
+      connect: presence(friends, steamId, "connect") || "",
+      display: presence(friends, steamId, "steam_display") || "",
+      status: presence(friends, steamId, "status") || "",
+      groupSize: presence(friends, steamId, "steam_player_group_size") || "",
+    });
   };
   report();
-  setInterval(report, ${POLL_MS});
+  setInterval(() => {
+    try {
+      runCallbacks();
+    } catch {
+      /* колбэки не критичны */
+    }
+    report();
+  }, ${POLL_MS});
 } catch (error) {
   send({ error: String((error && error.message) || error) });
   process.exit(1);
@@ -171,6 +190,9 @@ export class SteamLink {
     this.log = log;
     this.url = null;
     this.steamId = null;
+    this.display = "";
+    this.groupSize = 0;
+    this.firstBlankAt = 0;
     this.child = null;
     this.ready = false;
     this.nextTry = 0;
@@ -178,6 +200,27 @@ export class SteamLink {
     this.lastError = "";
     this.gameCheckedAt = 0;
     this.gameRunning = false;
+  }
+
+  /**
+   * Состояние игрока по данным Steam:
+   * - inWorld — игра уже пустила стража в мир (орбита или активность);
+   * - blankConfirmed — пустой статус держится достаточно долго, значит игрок
+   *   на выборе персонажа / логине / загрузке;
+   * - groupSize — размер группы, который пишет игра (0, если данных нет).
+   */
+  state() {
+    const ready = this.ready;
+    const inWorld = ready && this.display.trim() !== "";
+    const blankConfirmed =
+      ready && !inWorld && this.firstBlankAt > 0 && Date.now() - this.firstBlankAt >= BLANK_GRACE_MS;
+    return {
+      ready,
+      inWorld,
+      blankConfirmed,
+      display: this.display,
+      groupSize: this.groupSize,
+    };
   }
 
   #gameRunning() {
@@ -288,9 +331,18 @@ export class SteamLink {
     this.ready = true;
     this.#clearTimer();
     this.steamId = data.steamId;
-    this.url = data.connect
-      ? `steam://rungame/${APP_ID}/${data.steamId}/${pathEscape(data.connect)}`
-      : null;
+    this.display = String(data.display || data.status || "");
+    this.groupSize = Number(data.groupSize) || 0;
+    if (this.display.trim() === "") {
+      // Игрок ещё не в мире; connect с прошлой сессии недействителен.
+      if (!this.firstBlankAt) this.firstBlankAt = Date.now();
+      this.url = null;
+    } else {
+      this.firstBlankAt = 0;
+      this.url = data.connect
+        ? `steam://rungame/${APP_ID}/${data.steamId}/${pathEscape(data.connect)}`
+        : null;
+    }
     this.lastError = "";
   }
 
@@ -306,21 +358,35 @@ export class SteamLink {
     this.child = null;
     this.ready = false;
     this.url = null;
+    this.steamId = null;
+    this.display = "";
+    this.groupSize = 0;
+    this.firstBlankAt = 0;
     if (message) this.log(message);
+  }
+
+  /**
+   * Тик опроса Steam. Запускает/останавливает зонд по факту запуска игры.
+   * Вызывается каждый тик, даже если кнопка «Присоединиться» выключена:
+   * пустой статус Steam нужен, чтобы понимать, что игрок на выборе персонажа.
+   */
+  poll() {
+    if (!this.#gameRunning()) {
+      if (this.child || this.ready) {
+        this.#kill("Steam: Destiny 2 закрыта — Steam API выключен.");
+      }
+      this.nextTry = 0;
+      return this.state();
+    }
+    this.#startProbe();
+    return this.state();
   }
 
   /** Возвращает steam://-ссылку для текущего отряда или null. */
   joinUrl() {
-    // Steam API трогаем только пока игра действительно запущена через Steam.
-    if (!this.#gameRunning()) {
-      if (this.child || this.url) {
-        this.#kill("Steam: Destiny 2 закрыта — Steam API выключен.");
-      }
-      // Игру могут запустить снова сразу — не ждём RETRY_MS.
-      this.nextTry = 0;
-      return null;
-    }
-    this.#startProbe();
+    // Кнопка имеет смысл только когда страж уже в мире: на выборе персонажа
+    // Steam держит старый connect с прошлой сессии.
+    if (!this.state().inWorld) return null;
     return this.url;
   }
 
