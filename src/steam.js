@@ -193,6 +193,7 @@ export class SteamLink {
     this.display = "";
     this.groupSize = 0;
     this.firstBlankAt = 0;
+    this.seenInWorld = false;
     this.child = null;
     this.ready = false;
     this.nextTry = 0;
@@ -218,6 +219,7 @@ export class SteamLink {
       ready,
       inWorld,
       blankConfirmed,
+      seenInWorld: this.seenInWorld,
       display: this.display,
       groupSize: this.groupSize,
     };
@@ -285,6 +287,9 @@ export class SteamLink {
 
     this.child = child;
     this.ready = false;
+    this.seenInWorld = false;
+    this.display = "";
+    this.firstBlankAt = 0;
     this.#clearTimer();
     this.handshakeTimer = setTimeout(() => {
       // Процесс молчит — Steam мог не ответить; убиваем, чтобы не держать флаг.
@@ -339,6 +344,7 @@ export class SteamLink {
       this.url = null;
     } else {
       this.firstBlankAt = 0;
+      this.seenInWorld = true;
       this.url = data.connect
         ? `steam://rungame/${APP_ID}/${data.steamId}/${pathEscape(data.connect)}`
         : null;
@@ -362,6 +368,7 @@ export class SteamLink {
     this.display = "";
     this.groupSize = 0;
     this.firstBlankAt = 0;
+    this.seenInWorld = false;
     if (message) this.log(message);
   }
 

@@ -45,8 +45,8 @@ export function buildPresence(snapshot, config, runtime = {}) {
       assets: assets({
         large: config.orbitImage || ORBIT_ART,
         largeText: `${guardian.className} · Destiny 2`,
-        small: subclass?.icon,
-        smallText: subclass?.name,
+        small: subclass?.icon || guardian.emblemPath,
+        smallText: subclass?.name || guardian.className,
       }),
       detailsUrl: config.profileUrl || undefined,
       buttons: buttons(config),
@@ -62,9 +62,9 @@ export function buildPresence(snapshot, config, runtime = {}) {
       assets: assets({
         large: artKey || config.orbitImage || ORBIT_ART,
         largeText: `${guardian.className} · Destiny 2`,
-        // Иконка подкласса есть только ссылкой — при ключевом арте не шлём.
-        small: artKey ? undefined : subclass?.icon,
-        smallText: subclass?.name,
+        // Иконка подкласса идёт всегда, даже если основной арт — ключ Discord.
+        small: subclass?.icon || guardian.emblemPath,
+        smallText: subclass?.name || guardian.className,
       }),
       detailsUrl: config.profileUrl || undefined,
       buttons: buttons(config, joinUrl),
@@ -90,7 +90,7 @@ export function buildPresence(snapshot, config, runtime = {}) {
     assets: assets({
       large: artKey || activity?.image || config.orbitImage || ORBIT_ART,
       largeText: [activity?.typeName, "Destiny 2"].filter(Boolean).join(" · "),
-      small: artKey ? undefined : subclass?.icon || guardian.emblemPath,
+      small: subclass?.icon || guardian.emblemPath,
       smallText: subclass?.name || guardian.className,
     }),
     detailsUrl: config.profileUrl || undefined,

@@ -35,6 +35,9 @@ export class PresenceService extends EventEmitter {
     this.sessionStart = Date.now();
     this.timer = null;
     this.stopping = false;
+    this.gameWasRunning = null;
+    this.forceCharacterSelect = false;
+    this.forceCharacterSelectSince = 0;
     this.state = {
       phase: "idle",
       running: false,
@@ -234,28 +237,62 @@ export class PresenceService extends EventEmitter {
       });
 
       const gameRunning = isDestinyRunning();
+      if (this.gameWasRunning === null) {
+        // Приложение только что стартовало: не считаем текущий запуск игры
+        // «только что запущенным».
+        this.gameWasRunning = gameRunning;
+      } else if (!this.gameWasRunning && gameRunning) {
+        // Игру запустили при работающем приложении: до выхода в мир
+        // показываем «Выбирает персонажа», не дожидаясь Steam.
+        this.forceCharacterSelect = true;
+        this.forceCharacterSelectSince = Date.now();
+      }
+      this.gameWasRunning = gameRunning;
+
       if (!gameRunning) {
         // Bungie может ещё минуту отдавать орбиту после выхода из игры.
         // Локальный процесс — более быстрый и надёжный признак.
+        this.forceCharacterSelect = false;
         if (snapshot.status !== "offline") {
           snapshot.status = "offline";
           snapshot.activity = null;
           snapshot.stage = null;
         }
-      } else if (steam.blankConfirmed) {
-        // Steam видит запущенную игру, но статус пуст: страж на выборе
-        // персонажа (или логине/загрузке). Bungie в этот момент может
-        // отдавать активность прошлой сессии — ей верить нельзя.
-        snapshot.status = "characterSelect";
-        snapshot.activity = null;
-        snapshot.stage = null;
-        snapshot.fireteam = 0;
-        snapshot.maxFireteam = 0;
-      } else if (steam.inWorld && snapshot.status === "offline") {
-        // Steam уже пустил стража в мир, а Bungie ещё отдаёт 0 — показываем
-        // орбиту, пока профиль не обновится.
-        snapshot.status = "orbit";
-        snapshot.maxFireteam = 6;
+      } else {
+        if (steam.inWorld) this.forceCharacterSelect = false;
+        // Если Steam недоступен (не Steam-версия), не держим заглушку вечно.
+        if (
+          this.forceCharacterSelect &&
+          !steam.ready &&
+          Date.now() - this.forceCharacterSelectSince > 30_000
+        ) {
+          this.forceCharacterSelect = false;
+        }
+
+        const characterSelect =
+          this.forceCharacterSelect ||
+          (steam.ready &&
+            !steam.inWorld &&
+            // Пустой статус сразу после возврата из мира — игрока выкинуло
+            // на выбор персонажа. При старте приложения верим ему с задержкой,
+            // потому что первый ответ Steam приходит из кэша.
+            (steam.seenInWorld || steam.blankConfirmed));
+
+        if (characterSelect) {
+          // Steam видит запущенную игру, но статус пуст: страж на выборе
+          // персонажа (или логине/загрузке). Bungie в этот момент может
+          // отдавать активность прошлой сессии — ей верить нельзя.
+          snapshot.status = "characterSelect";
+          snapshot.activity = null;
+          snapshot.stage = null;
+          snapshot.fireteam = 0;
+          snapshot.maxFireteam = 0;
+        } else if (steam.inWorld && snapshot.status === "offline") {
+          // Steam уже пустил стража в мир, а Bungie ещё отдаёт 0 — показываем
+          // орбиту, пока профиль не обновится.
+          snapshot.status = "orbit";
+          snapshot.maxFireteam = 6;
+        }
       }
 
       // Ключи ассетов могли появиться после загрузки в портал — обновляем раз в 10 минут.
