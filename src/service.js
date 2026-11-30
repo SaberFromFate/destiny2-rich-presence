@@ -11,6 +11,7 @@ import { ORBIT_ART, buildPresence } from "./presence.js";
 import { DiscordAssets } from "./discord-assets.js";
 import { Rpc } from "./rpc.js";
 import { SteamLink } from "./steam.js";
+import { isDestinyRunning } from "./game.js";
 
 export class PresenceService extends EventEmitter {
   /**
@@ -230,6 +231,14 @@ export class PresenceService extends EventEmitter {
         defs: this.defs,
         membership: this.state.membership,
       });
+
+      // Bungie может ещё минуту отдавать орбиту после выхода из игры.
+      // Локальный процесс — более быстрый и надёжный признак.
+      if (!isDestinyRunning() && snapshot.status !== "offline") {
+        snapshot.status = "offline";
+        snapshot.activity = null;
+        snapshot.stage = null;
+      }
 
       // Ключи ассетов могли появиться после загрузки в портал — обновляем раз в 10 минут.
       await this.discordAssets.refresh();

@@ -13,10 +13,34 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { isDestinyRunning } from "./game.js";
 
 const require = createRequire(import.meta.url);
 const APP_ID = 1085660;
 const RETRY_MS = 15_000;
+const GAME_CHECK_MS = 3000;
+
+/**
+ * Игра запущена именно через Steam. Проверяем и флаг Steam, и процесс:
+ * без этого SteamAPI_Init заставил бы Steam считать Destiny 2 запущенной
+ * даже при закрытой игре.
+ */
+function destinyRunning() {
+  if (process.platform !== "win32") return false;
+  if (!isDestinyRunning()) return false;
+  try {
+    // Steam выставляет Running=1 только для запущенной Steam-версии игры.
+    // Для Epic-версии флаг останется 0 — Steam API не трогаем.
+    const out = execFileSync(
+      "reg",
+      ["query", `HKCU\\Software\\Valve\\Steam\\Apps\\${APP_ID}`, "/v", "Running"],
+      { encoding: "utf8", windowsHide: true },
+    );
+    return /Running\s+REG_DWORD\s+0x1/i.test(out);
+  } catch {
+    return false;
+  }
+}
 
 function candidateSteamRoots() {
   const roots = new Set();
@@ -83,6 +107,31 @@ export class SteamLink {
     this.api = null;
     this.url = null;
     this.lastError = "";
+    this.gameCheckedAt = 0;
+    this.gameRunning = false;
+  }
+
+  #gameRunning() {
+    if (Date.now() - this.gameCheckedAt < GAME_CHECK_MS) return this.gameRunning;
+    this.gameCheckedAt = Date.now();
+    this.gameRunning = destinyRunning();
+    return this.gameRunning;
+  }
+
+  #shutdown(message) {
+    if (!this.ready) return;
+    try {
+      this.api.shutdown?.();
+    } catch {
+      /* Steam уже мог выгрузиться */
+    }
+    this.ready = false;
+    this.api = null;
+    this.url = null;
+    this.nextTry = 0;
+    this.failed = false;
+    this.lastError = "";
+    if (message) this.log(message);
   }
 
   #missing(message) {
@@ -130,6 +179,13 @@ export class SteamLink {
             return null;
           }
         })(),
+        shutdown: (() => {
+          try {
+            return lib.func("void SteamAPI_Shutdown()");
+          } catch {
+            return null;
+          }
+        })(),
       };
       this.ready = true;
       this.failed = false;
@@ -144,6 +200,11 @@ export class SteamLink {
 
   /** Возвращает steam://-ссылку для текущего отряда или null. */
   joinUrl() {
+    // Steam API трогаем только пока игра действительно запущена через Steam.
+    if (!this.#gameRunning()) {
+      this.#shutdown("Steam: Destiny 2 закрыта — Steam API выключен.");
+      return null;
+    }
     if (!this.#load()) return null;
     try {
       this.api.runCallbacks?.();
@@ -163,6 +224,7 @@ export class SteamLink {
   }
 
   stop() {
+    this.#shutdown("Steam: присутствие остановлено — Steam API выключен.");
     this.url = null;
   }
 }
