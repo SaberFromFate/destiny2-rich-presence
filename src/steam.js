@@ -8,17 +8,57 @@
  *
  * Steam API читаем из steam_api64.dll, который уже лежит в установленной игре,
  * поэтому ничего не распространяем вместе с приложением.
+ *
+ * Важно: SteamAPI_Shutdown() НЕ снимает признак «игра запущена» — Steam
+ * сбрасывает его только при завершении процесса, который вызвал
+ * SteamAPI_InitSafe(). Поэтому API живёт в отдельном процессе-зонде:
+ *  - пока Destiny 2 запущена, зонд работает и отдаёт `connect`;
+ *  - игра закрылась — зонд убивается, и Steam сразу забывает про Destiny 2.
+ * В основном процессе (Electron в трее) Steam API не инициализируем никогда,
+ * иначе Steam считал бы игру запущенной, пока приложение висит в трее.
  */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { isDestinyRunning } from "./game.js";
 
 const require = createRequire(import.meta.url);
 const APP_ID = 1085660;
-const RETRY_MS = 15_000;
 const GAME_CHECK_MS = 3000;
+const RETRY_MS = 15_000;
+const HANDSHAKE_MS = 15_000;
+const POLL_MS = 4000;
+
+const PROBE_SOURCE = `// Сгенерировано Destiny 2 Rich Presence. Процесс-зонд Steam API.
+const koffi = require(process.env.D2RP_KOFFI);
+const lib = koffi.load(process.env.D2RP_STEAM_DLL);
+process.env.SteamAppId = "1085660";
+process.env.SteamGameId = "1085660";
+function send(data) {
+  process.stdout.write(JSON.stringify(data) + "\\n");
+}
+try {
+  const init = lib.func("bool SteamAPI_InitSafe()");
+  if (!init()) throw new Error("Steam не запущен или недоступен");
+  const user = lib.func("void *SteamAPI_SteamUser_v023()")();
+  const steamId = lib.func("uint64 SteamAPI_ISteamUser_GetSteamID(void *self)")(user);
+  const friends = lib.func("void *SteamAPI_SteamFriends_v017()")();
+  const presence = lib.func(
+    "const char *SteamAPI_ISteamFriends_GetFriendRichPresence(void *self, uint64 steamID, const char *key)",
+  );
+  const report = () => {
+    const connect = presence(friends, steamId, "connect");
+    send({ steamId: String(steamId), connect: connect || "" });
+  };
+  report();
+  setInterval(report, ${POLL_MS});
+} catch (error) {
+  send({ error: String((error && error.message) || error) });
+  process.exit(1);
+}
+`;
 
 /**
  * Игра запущена именно через Steam. Проверяем и флаг Steam, и процесс:
@@ -98,14 +138,43 @@ function findSteamApi() {
   return null;
 }
 
+/** Путь к koffi снаружи asar — зонд запускается отдельным процессом. */
+function resolveKoffi() {
+  const file = require.resolve("koffi");
+  // В сборке koffi лежит в app.asar.unpacked: дочерний процесс не умеет
+  // читать обычный asar, поэтому всегда предпочитаем распакованный путь.
+  const unpacked = file.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+  if (unpacked !== file && fs.existsSync(unpacked)) return unpacked;
+  return file;
+}
+
+function ensureProbeScript() {
+  const dir = path.join(os.tmpdir(), "destiny2-rp");
+  const file = path.join(dir, "steam-probe.cjs");
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    let current = "";
+    try {
+      current = fs.readFileSync(file, "utf8");
+    } catch {
+      /* файла ещё нет */
+    }
+    if (current !== PROBE_SOURCE) fs.writeFileSync(file, PROBE_SOURCE, "utf8");
+    return file;
+  } catch {
+    return null;
+  }
+}
+
 export class SteamLink {
   constructor({ log = () => {} } = {}) {
     this.log = log;
-    this.ready = false;
-    this.failed = false;
-    this.nextTry = 0;
-    this.api = null;
     this.url = null;
+    this.steamId = null;
+    this.child = null;
+    this.ready = false;
+    this.nextTry = 0;
+    this.handshakeTimer = null;
     this.lastError = "";
     this.gameCheckedAt = 0;
     this.gameRunning = false;
@@ -118,114 +187,147 @@ export class SteamLink {
     return this.gameRunning;
   }
 
-  #shutdown(message) {
-    if (!this.ready) return;
-    try {
-      this.api.shutdown?.();
-    } catch {
-      /* Steam уже мог выгрузиться */
-    }
-    this.ready = false;
-    this.api = null;
-    this.url = null;
-    this.nextTry = 0;
-    this.failed = false;
-    this.lastError = "";
-    if (message) this.log(message);
-  }
-
   #missing(message) {
     if (this.lastError === message) return;
     this.lastError = message;
     this.log(message);
   }
 
-  #load() {
-    if (this.ready) return true;
-    if (process.platform !== "win32") return false;
-    if (Date.now() < this.nextTry) return false;
+  #clearTimer() {
+    clearTimeout(this.handshakeTimer);
+    this.handshakeTimer = null;
+  }
+
+  /** Запускает процесс-зонд, живущий пока запущена игра. */
+  #startProbe() {
+    if (this.child || process.platform !== "win32") return;
+    if (Date.now() < this.nextTry) return;
     this.nextTry = Date.now() + RETRY_MS;
 
     const dll = findSteamApi();
     if (!dll) {
       this.#missing("Steam: Destiny 2 не найдена — кнопка «Присоединиться» недоступна.");
-      return false;
+      return;
+    }
+    const script = ensureProbeScript();
+    if (!script) {
+      this.#missing("Steam: не удалось подготовить зонд.");
+      return;
     }
 
+    let koffi;
     try {
-      // Без steam_appid.txt: Steam читает идентификатор из окружения.
-      process.env.SteamAppId = String(APP_ID);
-      process.env.SteamGameId = String(APP_ID);
-
-      const koffi = require("koffi");
-      const lib = koffi.load(dll);
-      const init = lib.func("bool SteamAPI_InitSafe()");
-      const user = lib.func("void *SteamAPI_SteamUser_v023()");
-      const friends = lib.func("void *SteamAPI_SteamFriends_v017()");
-
-      if (!init()) throw new Error("Steam не запущен или недоступен");
-
-      this.api = {
-        user,
-        steamId: lib.func("uint64 SteamAPI_ISteamUser_GetSteamID(void *self)"),
-        friends,
-        richPresence: lib.func(
-          "const char *SteamAPI_ISteamFriends_GetFriendRichPresence(void *self, uint64 steamID, const char *key)",
-        ),
-        runCallbacks: (() => {
-          try {
-            return lib.func("void SteamAPI_RunCallbacks()");
-          } catch {
-            return null;
-          }
-        })(),
-        shutdown: (() => {
-          try {
-            return lib.func("void SteamAPI_Shutdown()");
-          } catch {
-            return null;
-          }
-        })(),
-      };
-      this.ready = true;
-      this.failed = false;
-      this.log("Steam: кнопка «Присоединиться» готова.");
-      return true;
-    } catch (error) {
-      this.failed = true;
-      this.#missing(`Steam: не удалось подключиться (${error.message}).`);
-      return false;
+      koffi = resolveKoffi();
+    } catch {
+      this.#missing("Steam: модуль koffi не найден.");
+      return;
     }
+
+    let child;
+    try {
+      child = spawn(process.execPath, [script], {
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "ignore"],
+        env: {
+          ...process.env,
+          ELECTRON_RUN_AS_NODE: "1",
+          D2RP_KOFFI: koffi,
+          D2RP_STEAM_DLL: dll,
+        },
+      });
+    } catch (error) {
+      this.#missing(`Steam: не удалось запустить зонд (${error.message}).`);
+      return;
+    }
+
+    this.child = child;
+    this.ready = false;
+    this.#clearTimer();
+    this.handshakeTimer = setTimeout(() => {
+      // Процесс молчит — Steam мог не ответить; убиваем, чтобы не держать флаг.
+      if (!this.ready) this.#kill("Steam: зонд не ответил — Steam API выключен.");
+    }, HANDSHAKE_MS);
+    this.handshakeTimer.unref?.();
+
+    let buffer = "";
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => {
+      buffer += chunk;
+      let index;
+      while ((index = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, index).trim();
+        buffer = buffer.slice(index + 1);
+        if (line) this.#onLine(line);
+      }
+    });
+    child.on("error", (error) => {
+      this.#missing(`Steam: ошибка зонда (${error.message}).`);
+    });
+    child.on("exit", () => {
+      if (this.child === child) {
+        this.child = null;
+        this.ready = false;
+        this.url = null;
+        this.#clearTimer();
+      }
+    });
+  }
+
+  #onLine(line) {
+    let data;
+    try {
+      data = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (data.error) {
+      this.#missing(`Steam: не удалось подключиться (${data.error}).`);
+      this.#kill();
+      return;
+    }
+    this.ready = true;
+    this.#clearTimer();
+    this.steamId = data.steamId;
+    this.url = data.connect
+      ? `steam://rungame/${APP_ID}/${data.steamId}/${pathEscape(data.connect)}`
+      : null;
+    this.lastError = "";
+  }
+
+  #kill(message) {
+    this.#clearTimer();
+    if (this.child) {
+      try {
+        this.child.kill();
+      } catch {
+        /* процесс мог уже выйти */
+      }
+    }
+    this.child = null;
+    this.ready = false;
+    this.url = null;
+    if (message) this.log(message);
   }
 
   /** Возвращает steam://-ссылку для текущего отряда или null. */
   joinUrl() {
     // Steam API трогаем только пока игра действительно запущена через Steam.
     if (!this.#gameRunning()) {
-      this.#shutdown("Steam: Destiny 2 закрыта — Steam API выключен.");
-      return null;
-    }
-    if (!this.#load()) return null;
-    try {
-      this.api.runCallbacks?.();
-      const user = this.api.user();
-      const steamId = this.api.steamId(user);
-      const connect = this.api.richPresence(this.api.friends(), steamId, "connect");
-      if (!connect) {
-        this.url = null;
-        return null;
+      if (this.child || this.url) {
+        this.#kill("Steam: Destiny 2 закрыта — Steam API выключен.");
       }
-      this.url = `steam://rungame/${APP_ID}/${steamId}/${pathEscape(connect)}`;
-      return this.url;
-    } catch (error) {
-      this.#missing(`Steam: ошибка чтения ссылки (${error.message}).`);
+      // Игру могут запустить снова сразу — не ждём RETRY_MS.
+      this.nextTry = 0;
       return null;
     }
+    this.#startProbe();
+    return this.url;
   }
 
   stop() {
-    this.#shutdown("Steam: присутствие остановлено — Steam API выключен.");
-    this.url = null;
+    this.#kill();
+    this.nextTry = 0;
+    this.steamId = null;
   }
 }
 
