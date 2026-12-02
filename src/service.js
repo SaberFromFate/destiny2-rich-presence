@@ -240,7 +240,7 @@ export class PresenceService extends EventEmitter {
     try {
       if (!this.state.membership) await this.#resolveMembership();
       const steam = this.steam.poll();
-      const snapshot = await getSnapshot({
+      let snapshot = await getSnapshot({
         bungie: this.bungie,
         defs: this.defs,
         membership: this.state.membership,
