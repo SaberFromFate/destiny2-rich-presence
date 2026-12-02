@@ -2,7 +2,7 @@
  * Electron-оболочка: нативное окно, IPC и жизненный цикл присутствия.
  * Вся бизнес-логика — в src/service.js, здесь только окно и мост к нему.
  */
-import { app, BrowserWindow, ipcMain, Menu, nativeImage, safeStorage, shell, Tray } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, net, safeStorage, shell, Tray } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,6 +16,10 @@ const screenshotArg = process.argv.find((a) => a.startsWith("--screenshot="));
 const tabArg = process.argv.find((a) => a.startsWith("--tab="));
 const screenshotPath = screenshotArg ? screenshotArg.split("=")[1] : null;
 const startTab = tabArg ? tabArg.split("=")[1] : "overview";
+// Автозапуск с Windows открывает приложение сразу в трее, без окна.
+const startHidden = process.argv.includes("--hidden") && !screenshotPath;
+
+const RELEASES_API = "https://api.github.com/repos/SaberFromFate/destiny2-rich-presence/releases/latest";
 
 let win = null;
 let tray = null;
@@ -167,7 +171,8 @@ function applyLaunchAtLogin(enabled) {
       openAtLogin: Boolean(enabled),
       path: process.execPath,
       // В режиме разработки запускаем не electron.exe, а папку проекта.
-      args: app.isPackaged ? [] : [ROOT],
+      // --hidden — стартовать сразу в трее, не показывая окно.
+      args: app.isPackaged ? ["--hidden"] : [ROOT, "--hidden"],
     });
   } catch (error) {
     console.log("[autostart]", error.message);
@@ -201,8 +206,12 @@ function createWindow() {
   win.loadFile(path.join(__dirname, "renderer", "index.html"), { search: query.toString() });
 
   win.once("ready-to-show", () => {
-    win.show();
-    if (screenshotPath) setTimeout(() => captureAndQuit(screenshotPath), 7000);
+    // При автозапуске окно остаётся скрытым: приложение живёт в трее.
+    if (!startHidden) win.show();
+    if (screenshotPath) {
+      win.show();
+      setTimeout(() => captureAndQuit(screenshotPath), 7000);
+    }
   });
 
   if (process.env.D2RP_PREVIEW === "1") {
@@ -303,7 +312,11 @@ async function captureAndQuit(target) {
 }
 
 function registerIpc() {
-  ipcMain.handle("config:get", () => ({ config: publicConfig(), paths: { config: CONFIG_PATH, data: DATA_DIR } }));
+  ipcMain.handle("config:get", () => ({
+    config: publicConfig(),
+    paths: { config: CONFIG_PATH, data: DATA_DIR },
+    version: app.getVersion(),
+  }));
 
   ipcMain.handle("config:save", async (_event, patch) => {
     try {
@@ -399,6 +412,34 @@ function registerIpc() {
     return { ok: true };
   });
 
+  ipcMain.handle("app:check-updates", async () => {
+    try {
+      // net.fetch использует системный прокси и настройки сети Windows.
+      const response = await net.fetch(RELEASES_API, {
+        headers: {
+          "User-Agent": `Destiny2-RichPresence/${app.getVersion()}`,
+          Accept: "application/vnd.github+json",
+        },
+        signal: AbortSignal.timeout(12000),
+      });
+      if (!response.ok) throw new Error(`GitHub ответил ${response.status}`);
+      const release = await response.json();
+      const current = app.getVersion();
+      const latest = String(release.tag_name ?? release.name ?? "").replace(/^v/i, "");
+      if (!latest) throw new Error("Не удалось определить версию релиза");
+      return {
+        ok: true,
+        current,
+        latest,
+        available: compareVersions(latest, current) > 0,
+        url: release.html_url,
+        name: release.name,
+      };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  });
+
 }
 
 app.whenReady().then(async () => {
@@ -473,4 +514,22 @@ function pick(object, keys) {
   const out = {};
   for (const key of keys) if (object?.[key] !== undefined) out[key] = object[key];
   return out;
+}
+
+/** Сравнение версий вида 0.3.0 / v0.3.0-beta: -1, 0 или 1. */
+function compareVersions(a, b) {
+  const parse = (value) =>
+    String(value)
+      .replace(/^v/i, "")
+      .split("-")[0]
+      .split(".")
+      .map((part) => Number.parseInt(part, 10) || 0);
+  const left = parse(a);
+  const right = parse(b);
+  const length = Math.max(left.length, right.length);
+  for (let index = 0; index < length; index += 1) {
+    const diff = (left[index] ?? 0) - (right[index] ?? 0);
+    if (diff !== 0) return diff > 0 ? 1 : -1;
+  }
+  return 0;
 }

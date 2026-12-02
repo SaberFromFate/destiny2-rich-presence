@@ -50,13 +50,6 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           name: Destiny 2 Rich Presence ${{ github.ref_name }}
-          body: |
-            Десктопное приложение с живым статусом Destiny 2 в Discord.
-
-            - вход через Bungie (OAuth) с автообновлением токена
-            - арт активности, подкласс, Свет и честный таймер
-            - резервный режим по имени стража
-
-            Установщик ниже. Windows 10/11, x64.
+          body_path: release-notes.md
           files: dist/*.exe
           fail_on_unmatched_files: true

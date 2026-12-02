@@ -221,6 +221,23 @@
 
               <div class="panel">
                 <div class="panel-head">
+                  <h2>Обновления</h2>
+                  <span class="panel-sub" id="version-label">версия —</span>
+                </div>
+
+                <p class="muted">
+                  Приложение сравнивает вашу версию с последним релизом на GitHub. Новая версия
+                  не устанавливается автоматически — скачать установщик нужно вручную.
+                </p>
+                <div class="row">
+                  <button class="ghost" id="btn-check-updates">Проверить обновления</button>
+                  <button class="link hidden" id="btn-download-update">Скачать обновление</button>
+                </div>
+                <p class="muted" id="update-state">Проверка не выполнялась.</p>
+              </div>
+
+              <div class="panel">
+                <div class="panel-head">
                   <h2>Запуск и трей</h2>
                   <span class="panel-sub">как приложение ведёт себя при старте и закрытии</span>
                 </div>
@@ -230,6 +247,10 @@
                   <span class="track"></span>
                   <span>Запускать при входе в Windows</span>
                 </label>
+                <p class="muted">
+                  При автозапуске приложение открывается сразу в трее, без окна, и начинает
+                  обновлять статус.
+                </p>
                 <label class="toggle">
                   <input type="checkbox" id="in-close-to-tray" />
                   <span class="track"></span>

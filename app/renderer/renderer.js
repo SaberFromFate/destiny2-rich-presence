@@ -5,6 +5,8 @@ const bridge = window.api;
 
 let state = null;
 let config = null;
+let appVersion = "";
+let updateUrl = "";
 let busy = false;
 const logLines = [];
 
@@ -66,6 +68,8 @@ $("btn-clear-log").addEventListener("click", () => {
 async function loadConfig() {
   const result = await bridge.getConfig();
   config = result.config;
+  appVersion = result.version ?? "";
+  $("version-label").textContent = appVersion ? `версия ${appVersion}` : "версия —";
   fillForm(config);
   updateAuthUi();
 }
@@ -145,6 +149,31 @@ $("btn-save").addEventListener("click", async () => {
 });
 
 $("btn-open-data").addEventListener("click", () => bridge.openData());
+
+$("btn-check-updates").addEventListener("click", (event) => {
+  const button = event.currentTarget;
+  withBusy(button, async () => {
+    const result = await bridge.checkUpdates();
+    if (!result.ok) throw new Error(result.error);
+    const download = $("btn-download-update");
+    if (result.available) {
+      updateUrl = result.url;
+      download.classList.remove("hidden");
+      download.textContent = `Скачать ${result.latest}`;
+      $("update-state").textContent = `Доступна версия ${result.latest} (у вас ${result.current}).`;
+      toast(`Доступна версия ${result.latest}`, "ok");
+    } else {
+      updateUrl = "";
+      download.classList.add("hidden");
+      $("update-state").textContent = `У вас последняя версия — ${result.current}.`;
+      toast("Обновлений нет", "ok");
+    }
+  });
+});
+
+$("btn-download-update").addEventListener("click", () => {
+  if (updateUrl) bridge.openExternal(updateUrl);
+});
 
 document.querySelectorAll("[data-open]").forEach((link) => {
   link.addEventListener("click", (event) => {
