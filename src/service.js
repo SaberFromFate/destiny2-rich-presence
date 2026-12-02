@@ -12,6 +12,7 @@ import { DiscordAssets } from "./discord-assets.js";
 import { Rpc } from "./rpc.js";
 import { SteamLink } from "./steam.js";
 import { isDestinyRunning, getDestinyStartTime } from "./game.js";
+import { stabilizeActivity } from "./activity-cache.js";
 
 export class PresenceService extends EventEmitter {
   /**
@@ -40,9 +41,11 @@ export class PresenceService extends EventEmitter {
     this.forceCharacterSelectSince = 0;
     /** Начало текущей сессии игры: таймер в профиле идёт от запуска Destiny 2. */
     this.gameSessionStart = 0;
-    /** Последняя подтверждённая активность — защита от откатов Bungie API. */
-    this.lastActivity = null;
-    this.lastActivityAt = 0;
+    /**
+     * Кэш активностей для защиты от откатов Bungie API:
+     * current — показываемая, previous — та, с которой ушли.
+     */
+    this.activityCache = { current: null, previous: null, changedAt: 0 };
     this.state = {
       phase: "idle",
       running: false,
@@ -151,8 +154,7 @@ export class PresenceService extends EventEmitter {
     this.defs.flush();
     this.steam.stop();
     this.gameSessionStart = 0;
-    this.lastActivity = null;
-    this.lastActivityAt = 0;
+    this.activityCache = { current: null, previous: null, changedAt: 0 };
     this.#push({
       phase: "idle",
       running: false,
@@ -255,8 +257,7 @@ export class PresenceService extends EventEmitter {
         this.forceCharacterSelect = true;
         this.forceCharacterSelectSince = Date.now();
         this.gameSessionStart = 0;
-        this.lastActivity = null;
-        this.lastActivityAt = 0;
+        this.activityCache = { current: null, previous: null, changedAt: 0 };
       }
       this.gameWasRunning = gameRunning;
 
@@ -265,8 +266,7 @@ export class PresenceService extends EventEmitter {
         // Локальный процесс — более быстрый и надёжный признак.
         this.forceCharacterSelect = false;
         this.gameSessionStart = 0;
-        this.lastActivity = null;
-        this.lastActivityAt = 0;
+        this.activityCache = { current: null, previous: null, changedAt: 0 };
         if (snapshot.status !== "offline") {
           snapshot.status = "offline";
           snapshot.activity = null;
@@ -307,8 +307,7 @@ export class PresenceService extends EventEmitter {
           snapshot.stage = null;
           snapshot.fireteam = 0;
           snapshot.maxFireteam = 0;
-          this.lastActivity = null;
-          this.lastActivityAt = 0;
+          this.activityCache = { current: null, previous: null, changedAt: 0 };
         } else if (steam.inWorld && snapshot.status === "offline") {
           // Steam уже пустил стража в мир, а Bungie ещё отдаёт 0 — показываем
           // орбиту, пока профиль не обновится.
@@ -369,37 +368,9 @@ export class PresenceService extends EventEmitter {
     this.timer = setTimeout(() => this.tick().catch(() => {}), delay);
   }
 
-  /**
-   * Bungie иногда на несколько секунд отдаёт предыдущую активность, из-за чего
-   * карточка в Discord откатывается назад. Сравниваем дату старта: ответ
-   * с более ранним стартом, пришедший вскоре после смены активности, — устаревший.
-   * Через две минуты защита отпускает, чтобы не застрять на неверной активности.
-   */
+  /** Делегирует в activity-cache.js: там вся логика защиты от откатов. */
   #stabilizeActivity(snapshot) {
-    if (snapshot.status !== "activity" || !snapshot.activity) return snapshot;
-
-    const startedAt = Number(snapshot.activity.startedAt) || 0;
-    const last = this.lastActivity;
-
-    if (last) {
-      const sameActivity = Number(last.activity.hash) === Number(snapshot.activity.hash);
-      const staleWindow = Date.now() - this.lastActivityAt < 120_000;
-      if (!sameActivity && staleWindow && startedAt > 0) {
-        const lastStartedAt = Number(last.activity.startedAt) || 0;
-        if (lastStartedAt > 0 && startedAt < lastStartedAt) {
-          this.log(
-            `Bungie вернул устаревшую активность «${snapshot.activity.name}» — оставляю «${last.activity.name}».`,
-          );
-          return last;
-        }
-      }
-      if (!sameActivity) this.lastActivityAt = Date.now();
-    } else {
-      this.lastActivityAt = Date.now();
-    }
-
-    this.lastActivity = snapshot;
-    return snapshot;
+    return stabilizeActivity(this.activityCache, snapshot, { log: (message) => this.log(message) });
   }
 
   /** Вход через Bungie: поднимает локальный HTTPS-callback и открывает браузер. */
