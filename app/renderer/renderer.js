@@ -155,15 +155,18 @@ $("btn-check-updates").addEventListener("click", (event) => {
   withBusy(button, async () => {
     const result = await bridge.checkUpdates();
     if (!result.ok) throw new Error(result.error);
+    const install = $("btn-install-update");
     const download = $("btn-download-update");
     if (result.available) {
       updateUrl = result.url;
+      install.classList.remove("hidden");
+      install.textContent = `Установить ${result.latest}`;
       download.classList.remove("hidden");
-      download.textContent = `Скачать ${result.latest}`;
       $("update-state").textContent = `Доступна версия ${result.latest} (у вас ${result.current}).`;
       toast(`Доступна версия ${result.latest}`, "ok");
     } else {
       updateUrl = "";
+      install.classList.add("hidden");
       download.classList.add("hidden");
       $("update-state").textContent = `У вас последняя версия — ${result.current}.`;
       toast("Обновлений нет", "ok");
@@ -171,8 +174,31 @@ $("btn-check-updates").addEventListener("click", (event) => {
   });
 });
 
+$("btn-install-update").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  $("update-state").textContent = "Подготовка обновления…";
+  const result = await bridge.installUpdate();
+  if (!result.ok) {
+    button.disabled = false;
+    $("update-state").textContent = result.error;
+    toast(result.error, "error");
+  }
+});
+
 $("btn-download-update").addEventListener("click", () => {
   if (updateUrl) bridge.openExternal(updateUrl);
+});
+
+bridge.onUpdateProgress((progress) => {
+  if (progress.phase === "downloading") {
+    $("update-state").textContent = `Скачивание обновления… ${progress.percent ?? 0}%`;
+  } else if (progress.phase === "ready") {
+    $("update-state").textContent = "Обновление скачано, устанавливаю…";
+  } else if (progress.phase === "error") {
+    $("btn-install-update").disabled = false;
+    $("update-state").textContent = `Ошибка обновления: ${progress.error}`;
+  }
 });
 
 document.querySelectorAll("[data-open]").forEach((link) => {

@@ -3,6 +3,7 @@
  * Вся бизнес-логика — в src/service.js, здесь только окно и мост к нему.
  */
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, net, safeStorage, shell, Tray } from "electron";
+import electronUpdater from "electron-updater";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +21,7 @@ const startTab = tabArg ? tabArg.split("=")[1] : "overview";
 const startHidden = process.argv.includes("--hidden") && !screenshotPath;
 
 const RELEASES_API = "https://api.github.com/repos/SaberFromFate/destiny2-rich-presence/releases/latest";
+const { autoUpdater } = electronUpdater;
 
 let win = null;
 let tray = null;
@@ -311,8 +313,25 @@ async function captureAndQuit(target) {
   setTimeout(() => app.quit(), 300);
 }
 
-function registerIpc() {
-  ipcMain.handle("config:get", () => ({
+/** Прогресс скачивания обновления уходит в окно настроек. */
+function setupUpdater() {
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.on("download-progress", (progress) => {
+    send("update-progress", {
+      phase: "downloading",
+      percent: Math.max(0, Math.min(100, Math.round(progress?.percent ?? 0))),
+      transferred: progress?.transferred ?? 0,
+      total: progress?.total ?? 0,
+    });
+  });
+  autoUpdater.on("error", (error) => {
+    console.log("[updater]", error?.message ?? error);
+    send("update-progress", { phase: "error", error: error?.message ?? String(error) });
+  });
+}
+
+function registerIpc() {  ipcMain.handle("config:get", () => ({
     config: publicConfig(),
     paths: { config: CONFIG_PATH, data: DATA_DIR },
     version: app.getVersion(),
@@ -440,6 +459,38 @@ function registerIpc() {
     }
   });
 
+  ipcMain.handle("app:install-update", async () => {
+    if (!app.isPackaged) {
+      return { ok: false, error: "Установка обновлений доступна только в установленной версии." };
+    }
+    try {
+      // electron-updater сам скачает latest.yml, проверит контрольную сумму
+      // и тихо поставит новую версию поверх текущей.
+      const result = await autoUpdater.checkForUpdates();
+      if (!result?.updateInfo) {
+        return { ok: false, error: "Не удалось найти обновление на GitHub." };
+      }
+      send("update-progress", { phase: "downloading", percent: 0 });
+      await autoUpdater.downloadUpdate();
+      send("update-progress", { phase: "ready", percent: 100 });
+
+      // Перед заменой файлов снимаем присутствие и выходим.
+      await service?.stop();
+      isQuitting = true;
+      setTimeout(() => {
+        try {
+          autoUpdater.quitAndInstall(true, true);
+        } catch {
+          app.quit();
+        }
+      }, 300);
+      return { ok: true };
+    } catch (error) {
+      send("update-progress", { phase: "error", error: error.message });
+      return { ok: false, error: error.message };
+    }
+  });
+
 }
 
 app.whenReady().then(async () => {
@@ -454,6 +505,7 @@ app.whenReady().then(async () => {
 
   migrateStoredToken();
   registerIpc();
+  setupUpdater();
   createTray();
   createWindow();
 

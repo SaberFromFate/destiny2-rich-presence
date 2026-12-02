@@ -15,6 +15,12 @@ contextBridge.exposeInMainWorld("api", {
   openExternal: (url) => ipcRenderer.invoke("app:open-external", url),
   openData: () => ipcRenderer.invoke("app:open-data"),
   checkUpdates: () => ipcRenderer.invoke("app:check-updates"),
+  installUpdate: () => ipcRenderer.invoke("app:install-update"),
+  onUpdateProgress: (handler) => {
+    const listener = (_event, progress) => handler(progress);
+    ipcRenderer.on("update-progress", listener);
+    return () => ipcRenderer.removeListener("update-progress", listener);
+  },
   onState: (handler) => {
     const listener = (_event, state) => handler(state);
     ipcRenderer.on("state", listener);

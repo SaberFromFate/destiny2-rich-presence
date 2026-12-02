@@ -72,7 +72,9 @@ export function buildPresence(snapshot, config, runtime = {}) {
     };
   }
 
-  const startedAt = normalizeTimestamp(activity?.startedAt, sessionStart);
+  // Таймер идёт от запуска игры, а не от начала текущей активности:
+  // при смене активности и возврате на орбиту он не сбрасывается.
+  const startedAt = Number(sessionStart) || normalizeTimestamp(activity?.startedAt, Date.now());
   const activityName = activity?.name || "В игре";
   const isRaidLike = [RAID_TYPE, DUNGEON_TYPE].includes(Number(activity?.typeHash));
   const details = [

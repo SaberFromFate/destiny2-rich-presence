@@ -11,7 +11,7 @@ import { ORBIT_ART, buildPresence } from "./presence.js";
 import { DiscordAssets } from "./discord-assets.js";
 import { Rpc } from "./rpc.js";
 import { SteamLink } from "./steam.js";
-import { isDestinyRunning } from "./game.js";
+import { isDestinyRunning, getDestinyStartTime } from "./game.js";
 
 export class PresenceService extends EventEmitter {
   /**
@@ -38,6 +38,11 @@ export class PresenceService extends EventEmitter {
     this.gameWasRunning = null;
     this.forceCharacterSelect = false;
     this.forceCharacterSelectSince = 0;
+    /** Начало текущей сессии игры: таймер в профиле идёт от запуска Destiny 2. */
+    this.gameSessionStart = 0;
+    /** Последняя подтверждённая активность — защита от откатов Bungie API. */
+    this.lastActivity = null;
+    this.lastActivityAt = 0;
     this.state = {
       phase: "idle",
       running: false,
@@ -145,6 +150,9 @@ export class PresenceService extends EventEmitter {
     }
     this.defs.flush();
     this.steam.stop();
+    this.gameSessionStart = 0;
+    this.lastActivity = null;
+    this.lastActivityAt = 0;
     this.#push({
       phase: "idle",
       running: false,
@@ -246,6 +254,9 @@ export class PresenceService extends EventEmitter {
         // показываем «Выбирает персонажа», не дожидаясь Steam.
         this.forceCharacterSelect = true;
         this.forceCharacterSelectSince = Date.now();
+        this.gameSessionStart = 0;
+        this.lastActivity = null;
+        this.lastActivityAt = 0;
       }
       this.gameWasRunning = gameRunning;
 
@@ -253,12 +264,21 @@ export class PresenceService extends EventEmitter {
         // Bungie может ещё минуту отдавать орбиту после выхода из игры.
         // Локальный процесс — более быстрый и надёжный признак.
         this.forceCharacterSelect = false;
+        this.gameSessionStart = 0;
+        this.lastActivity = null;
+        this.lastActivityAt = 0;
         if (snapshot.status !== "offline") {
           snapshot.status = "offline";
           snapshot.activity = null;
           snapshot.stage = null;
         }
       } else {
+        // Время запуска процесса нужно один раз за сессию — таймер в профиле
+        // считается от захода в игру, а не от смены активности.
+        if (!this.gameSessionStart) {
+          this.gameSessionStart = getDestinyStartTime() || Date.now();
+        }
+
         if (steam.inWorld) this.forceCharacterSelect = false;
         // Если Steam недоступен (не Steam-версия), не держим заглушку вечно.
         if (
@@ -287,12 +307,16 @@ export class PresenceService extends EventEmitter {
           snapshot.stage = null;
           snapshot.fireteam = 0;
           snapshot.maxFireteam = 0;
+          this.lastActivity = null;
+          this.lastActivityAt = 0;
         } else if (steam.inWorld && snapshot.status === "offline") {
           // Steam уже пустил стража в мир, а Bungie ещё отдаёт 0 — показываем
           // орбиту, пока профиль не обновится.
           snapshot.status = "orbit";
           snapshot.maxFireteam = 6;
         }
+
+        snapshot = this.#stabilizeActivity(snapshot);
       }
 
       // Ключи ассетов могли появиться после загрузки в портал — обновляем раз в 10 минут.
@@ -306,7 +330,7 @@ export class PresenceService extends EventEmitter {
 
       const joinUrl = this.config.joinButton !== false ? this.steam.joinUrl() : null;
       const presence = buildPresence(snapshot, this.config, {
-        sessionStart: this.sessionStart,
+        sessionStart: this.gameSessionStart || this.sessionStart,
         artKey,
         joinUrl,
       });
@@ -343,6 +367,39 @@ export class PresenceService extends EventEmitter {
     this.#push({ nextUpdateAt: Date.now() + delay });
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.tick().catch(() => {}), delay);
+  }
+
+  /**
+   * Bungie иногда на несколько секунд отдаёт предыдущую активность, из-за чего
+   * карточка в Discord откатывается назад. Сравниваем дату старта: ответ
+   * с более ранним стартом, пришедший вскоре после смены активности, — устаревший.
+   * Через две минуты защита отпускает, чтобы не застрять на неверной активности.
+   */
+  #stabilizeActivity(snapshot) {
+    if (snapshot.status !== "activity" || !snapshot.activity) return snapshot;
+
+    const startedAt = Number(snapshot.activity.startedAt) || 0;
+    const last = this.lastActivity;
+
+    if (last) {
+      const sameActivity = Number(last.activity.hash) === Number(snapshot.activity.hash);
+      const staleWindow = Date.now() - this.lastActivityAt < 120_000;
+      if (!sameActivity && staleWindow && startedAt > 0) {
+        const lastStartedAt = Number(last.activity.startedAt) || 0;
+        if (lastStartedAt > 0 && startedAt < lastStartedAt) {
+          this.log(
+            `Bungie вернул устаревшую активность «${snapshot.activity.name}» — оставляю «${last.activity.name}».`,
+          );
+          return last;
+        }
+      }
+      if (!sameActivity) this.lastActivityAt = Date.now();
+    } else {
+      this.lastActivityAt = Date.now();
+    }
+
+    this.lastActivity = snapshot;
+    return snapshot;
   }
 
   /** Вход через Bungie: поднимает локальный HTTPS-callback и открывает браузер. */
