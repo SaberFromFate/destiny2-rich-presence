@@ -1,6 +1,6 @@
 {
   "name": "destiny2-rich-presence",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "private": true,
   "type": "module",
   "main": "app/bootstrap.cjs",
@@ -18,6 +18,7 @@
     "setup": "node src/setup.js",
     "selftest": "electron . --selftest",
     "test:service": "node scripts/test-service.mjs",
+    "test:cache": "node scripts/test-activity-cache.mjs",
     "test:oauth": "node scripts/test-oauth.mjs",
     "check": "node --check app/main.js && node --check src/index.js && node --check src/service.js && node --check src/auth.js",
     "build": "electron-builder --win nsis",

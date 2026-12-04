@@ -12,7 +12,7 @@ import { DiscordAssets } from "./discord-assets.js";
 import { Rpc } from "./rpc.js";
 import { SteamLink } from "./steam.js";
 import { isDestinyRunning, getDestinyStartTime } from "./game.js";
-import { stabilizeActivity } from "./activity-cache.js";
+import { createActivityState, stabilizeActivity } from "./activity-cache.js";
 
 export class PresenceService extends EventEmitter {
   /**
@@ -45,9 +45,9 @@ export class PresenceService extends EventEmitter {
     this.gameSessionStartExact = false;
     /**
      * Кэш активностей для защиты от откатов Bungie API:
-     * current — показываемая, previous — та, с которой ушли.
+     * current — показываемая, history — те, с которых уже ушли.
      */
-    this.activityCache = { current: null, previous: null, changedAt: 0 };
+    this.activityCache = createActivityState();
     this.state = {
       phase: "idle",
       running: false,
@@ -157,7 +157,7 @@ export class PresenceService extends EventEmitter {
     this.steam.stop();
     this.gameSessionStart = 0;
     this.gameSessionStartExact = false;
-    this.activityCache = { current: null, previous: null, changedAt: 0 };
+    this.activityCache = createActivityState();
     this.#push({
       phase: "idle",
       running: false,
@@ -277,7 +277,7 @@ export class PresenceService extends EventEmitter {
           this.forceCharacterSelectSince = Date.now();
           this.gameSessionStart = start;
           this.gameSessionStartExact = start > 0;
-          this.activityCache = { current: null, previous: null, changedAt: 0 };
+          this.activityCache = createActivityState();
         }
         this.gameWasRunning = true;
       } else {
@@ -290,7 +290,7 @@ export class PresenceService extends EventEmitter {
         this.forceCharacterSelect = false;
         this.gameSessionStart = 0;
         this.gameSessionStartExact = false;
-        this.activityCache = { current: null, previous: null, changedAt: 0 };
+        this.activityCache = createActivityState();
         if (snapshot.status !== "offline") {
           snapshot.status = "offline";
           snapshot.activity = null;
@@ -341,7 +341,9 @@ export class PresenceService extends EventEmitter {
           snapshot.stage = null;
           snapshot.fireteam = 0;
           snapshot.maxFireteam = 0;
-          this.activityCache = { current: null, previous: null, changedAt: 0 };
+          // Историю активностей не сбрасываем: Steam на загрузке может на
+          // один тик показать пустой статус, а Bungie в этот момент отдаёт
+          // прошлую активность — после загрузки она не должна мелькнуть.
         } else if (steam.inWorld && snapshot.status === "offline") {
           // Steam уже пустил стража в мир, а Bungie ещё отдаёт 0 — показываем
           // орбиту, пока профиль не обновится.
