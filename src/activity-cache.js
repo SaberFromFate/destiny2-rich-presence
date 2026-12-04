@@ -33,6 +33,19 @@ export function stabilizeActivity(state, snapshot, { now = Date.now(), log } = {
     return snapshot;
   }
 
+  // Смена персонажа — всегда настоящая смена, а не откат Bungie:
+  // у другого персонажа своя активность и своя история, защиту сбрасываем.
+  const sameCharacter =
+    !current.guardian?.id ||
+    !snapshot.guardian?.id ||
+    String(current.guardian.id) === String(snapshot.guardian.id);
+  if (!sameCharacter) {
+    state.previous = null;
+    state.current = snapshot;
+    state.changedAt = now;
+    return snapshot;
+  }
+
   const sameActivity = Number(current.activity.hash) === Number(snapshot.activity.hash);
   if (sameActivity) {
     // Та же активность — просто обновляем снимок (состав, этап).

@@ -205,26 +205,31 @@ function baseActivityName(name = "") {
   return String(name).split(":")[0].trim().toLowerCase();
 }
 
-/** Выбираем персонажа, за которого сейчас играют (или играли последним). */
+/**
+ * Выбираем персонажа, за которого сейчас играют (или играли последним).
+ *
+ * Нельзя опираться на «у кого есть активность»: Bungie не обнуляет
+ * currentActivityHash у персонажа, из которого игрок вышел, и там навсегда
+ * остаётся локация, где он ливнул. Из-за этого в орбите/при смене активности
+ * показывался чужой персонаж на чужой локации. Признак текущего персонажа —
+ * самый свежий вход: dateLastPlayed обновляется, пока за персонажа играют.
+ */
 function pickCharacter(characters, activities) {
-  const entries = Object.entries(characters).map(([id, character]) => ({
-    id,
-    lastPlayed: parseDate(character.dateLastPlayed),
-    activity: activities[id] ?? {},
-  }));
+  const entries = Object.entries(characters).map(([id, character]) => {
+    const activity = activities[id] ?? {};
+    return {
+      id,
+      lastPlayed: parseDate(character.dateLastPlayed),
+      activity,
+      activityStarted: parseDate(activity.dateActivityStarted),
+    };
+  });
   if (!entries.length) return null;
 
-  const inActivity = entries
-    .filter(({ activity }) => activity.currentActivityHash && activity.currentActivityHash !== ORBIT_ACTIVITY)
-    .sort((a, b) => parseDate(b.activity.dateActivityStarted) - parseDate(a.activity.dateActivityStarted));
-  if (inActivity.length) return inActivity[0];
-
-  const inOrbit = entries
-    .filter(({ activity }) => activity.currentActivityHash === ORBIT_ACTIVITY)
-    .sort((a, b) => b.lastPlayed - a.lastPlayed);
-  if (inOrbit.length) return inOrbit[0];
-
-  return entries.sort((a, b) => b.lastPlayed - a.lastPlayed)[0];
+  // При равной дате входа (переключение в пределах секунды) выигрывает тот,
+  // кто уже в активности, а не на орбите.
+  entries.sort((a, b) => b.lastPlayed - a.lastPlayed || b.activityStarted - a.activityStarted);
+  return entries[0];
 }
 
 async function subclassOf(items, defs) {
