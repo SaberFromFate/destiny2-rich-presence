@@ -32,6 +32,10 @@ export function buildPresence(snapshot, config, runtime = {}) {
   if (!snapshot || snapshot.status === "offline" || !snapshot.guardian) return null;
 
   const { guardian, subclass, activity, fireteam, maxFireteam, stage } = snapshot;
+  // Таймер игры, а не отдельной активности: показывается на всех карточках,
+  // чтобы при смене активности и выходе на орбиту он не пропадал и не начинался
+  // заново до закрытия Destiny 2.
+  const sessionTimestamp = normalizeSessionTimestamp(sessionStart);
   const light = guardian.light ? `Свет ${guardian.light}` : "";
   const capacity = fireteam > 0 && maxFireteam > 0 ? `${fireteam}/${maxFireteam}` : fireteam > 0 ? String(fireteam) : "";
   const group = capacity ? `Боевая группа ${capacity}` : "";
@@ -50,6 +54,7 @@ export function buildPresence(snapshot, config, runtime = {}) {
       }),
       detailsUrl: config.profileUrl || undefined,
       buttons: buttons(config),
+      startTimestamp: sessionTimestamp,
       instance: false,
     };
   }
@@ -68,13 +73,14 @@ export function buildPresence(snapshot, config, runtime = {}) {
       }),
       detailsUrl: config.profileUrl || undefined,
       buttons: buttons(config, joinUrl),
+      startTimestamp: sessionTimestamp,
       instance: false,
     };
   }
 
   // Таймер идёт от запуска игры, а не от начала текущей активности:
   // при смене активности и возврате на орбиту он не сбрасывается.
-  const startedAt = Number(sessionStart) || normalizeTimestamp(activity?.startedAt, Date.now());
+  const startedAt = sessionTimestamp ?? normalizeTimestamp(activity?.startedAt, Date.now());
   const activityName = activity?.name || "В игре";
   const isRaidLike = [RAID_TYPE, DUNGEON_TYPE].includes(Number(activity?.typeHash));
   const details = [
@@ -139,4 +145,15 @@ function normalizeTimestamp(startedAt, fallback) {
     return start;
   }
   return fallback;
+}
+
+/**
+ * Время запуска игры: длинная сессия может идти больше 12 часов, поэтому
+ * ограничение «не старше 12 часов» здесь не применяем — только отсекаем
+ * метку из будущего и мусор.
+ */
+function normalizeSessionTimestamp(startedAt) {
+  const start = Number(startedAt) || 0;
+  if (start > 0 && start <= Date.now() + 60_000) return start;
+  return undefined;
 }

@@ -41,6 +41,8 @@ export class PresenceService extends EventEmitter {
     this.forceCharacterSelectSince = 0;
     /** Начало текущей сессии игры: таймер в профиле идёт от запуска Destiny 2. */
     this.gameSessionStart = 0;
+    /** true, если gameSessionStart взят из реального времени старта процесса. */
+    this.gameSessionStartExact = false;
     /**
      * Кэш активностей для защиты от откатов Bungie API:
      * current — показываемая, previous — та, с которой ушли.
@@ -154,6 +156,7 @@ export class PresenceService extends EventEmitter {
     this.defs.flush();
     this.steam.stop();
     this.gameSessionStart = 0;
+    this.gameSessionStartExact = false;
     this.activityCache = { current: null, previous: null, changedAt: 0 };
     this.#push({
       phase: "idle",
@@ -246,26 +249,47 @@ export class PresenceService extends EventEmitter {
         membership: this.state.membership,
       });
 
-      const gameRunning = isDestinyRunning();
-      if (this.gameWasRunning === null) {
+      const previousGameState = this.gameWasRunning;
+      let gameRunning = isDestinyRunning();
+      if (previousGameState === true && !gameRunning) {
+        // tasklist изредка «теряет» процесс на один запрос. Прежде чем снимать
+        // присутствие и обнулять таймер, перепроверяем без кэша.
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        gameRunning = isDestinyRunning({ fresh: true });
+      }
+
+      if (previousGameState === null) {
         // Приложение только что стартовало: не считаем текущий запуск игры
         // «только что запущенным».
         this.gameWasRunning = gameRunning;
-      } else if (!this.gameWasRunning && gameRunning) {
-        // Игру запустили при работающем приложении: до выхода в мир
-        // показываем «Выбирает персонажа», не дожидаясь Steam.
-        this.forceCharacterSelect = true;
-        this.forceCharacterSelectSince = Date.now();
-        this.gameSessionStart = 0;
-        this.activityCache = { current: null, previous: null, changedAt: 0 };
+      } else if (!previousGameState && gameRunning) {
+        // Игру запустили при работающем приложении. Но если это не новый
+        // запуск, а ложный пропуск процесса (тот же самый destiny2.exe),
+        // сессию не начинаем заново — иначе таймер сбрасывается посреди игры.
+        const start = getDestinyStartTime();
+        const sameSession =
+          start > 0 &&
+          this.gameSessionStart > 0 &&
+          Math.abs(start - this.gameSessionStart) < 5000;
+        if (!sameSession) {
+          // До выхода в мир показываем «Выбирает персонажа», не дожидаясь Steam.
+          this.forceCharacterSelect = true;
+          this.forceCharacterSelectSince = Date.now();
+          this.gameSessionStart = start;
+          this.gameSessionStartExact = start > 0;
+          this.activityCache = { current: null, previous: null, changedAt: 0 };
+        }
+        this.gameWasRunning = true;
+      } else {
+        this.gameWasRunning = gameRunning;
       }
-      this.gameWasRunning = gameRunning;
 
       if (!gameRunning) {
         // Bungie может ещё минуту отдавать орбиту после выхода из игры.
         // Локальный процесс — более быстрый и надёжный признак.
         this.forceCharacterSelect = false;
         this.gameSessionStart = 0;
+        this.gameSessionStartExact = false;
         this.activityCache = { current: null, previous: null, changedAt: 0 };
         if (snapshot.status !== "offline") {
           snapshot.status = "offline";
@@ -276,7 +300,17 @@ export class PresenceService extends EventEmitter {
         // Время запуска процесса нужно один раз за сессию — таймер в профиле
         // считается от захода в игру, а не от смены активности.
         if (!this.gameSessionStart) {
-          this.gameSessionStart = getDestinyStartTime() || Date.now();
+          const start = getDestinyStartTime();
+          this.gameSessionStart = start || Date.now();
+          this.gameSessionStartExact = start > 0;
+        } else if (!this.gameSessionStartExact) {
+          // В прошлый раз PowerShell не отдал время старта — пробуем ещё,
+          // чтобы таймер не остался от запасного Date.now().
+          const start = getDestinyStartTime();
+          if (start > 0) {
+            this.gameSessionStart = start;
+            this.gameSessionStartExact = true;
+          }
         }
 
         if (steam.inWorld) this.forceCharacterSelect = false;
